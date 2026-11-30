@@ -19,6 +19,9 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
         builder.Property(m => m.Payload).IsRequired();
         builder.Property(m => m.OccurredAtUtc).IsRequired();
         builder.Property(m => m.ProcessedAtUtc);
+        builder.Property(m => m.FailedAttempts).IsRequired();
+        builder.Property(m => m.LastAttemptAtUtc);
+        builder.Property(m => m.LastError).HasMaxLength(OutboxMessage.LastErrorMaxLength);
 
         // Bộ xử lý nền chỉ quét các dòng chưa xử lý nên chỉ lập chỉ mục phần này (bảng lớn dần vẫn quét nhanh).
         builder.HasIndex(m => m.OccurredAtUtc)
