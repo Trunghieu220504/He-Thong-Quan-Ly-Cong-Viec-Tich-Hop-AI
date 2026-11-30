@@ -21,6 +21,11 @@ public sealed class ProjectTask : AggregateRoot<Guid>
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
 
+    /// <summary>Xóa mềm: dòng vẫn còn trong DB để giữ lịch sử, nhưng mọi truy vấn mặc định đều bỏ qua.</summary>
+    public bool IsDeleted { get; private set; }
+    public DateTime? DeletedAt { get; private set; }
+    public Guid? DeletedBy { get; private set; }
+
     private ProjectTask() { }
 
     public static Result<ProjectTask> Create(
@@ -119,6 +124,22 @@ public sealed class ProjectTask : AggregateRoot<Guid>
 
         AssigneeId = assigneeId;
         UpdatedAt = DateTime.UtcNow;
+        return Result.Success();
+    }
+
+    /// <summary>Xóa mềm công việc. Gọi lại trên task đã xóa không đổi gì (giữ người và thời điểm xóa đầu tiên).</summary>
+    public Result Delete(Guid deletedBy)
+    {
+        if (deletedBy == Guid.Empty)
+            return Result.Failure("DeletedBy không hợp lệ.");
+
+        if (IsDeleted)
+            return Result.Success();
+
+        IsDeleted = true;
+        DeletedBy = deletedBy;
+        DeletedAt = DateTime.UtcNow;
+        UpdatedAt = DeletedAt;
         return Result.Success();
     }
 

@@ -25,6 +25,12 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
         builder.Property(t => t.CreatedBy).IsRequired();
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.Property(t => t.UpdatedAt);
+        builder.Property(t => t.IsDeleted).HasDefaultValue(false).IsRequired();
+        builder.Property(t => t.DeletedAt);
+        builder.Property(t => t.DeletedBy);
+
+        // Task đã xóa mềm bị ẩn khỏi mọi truy vấn (API, thống kê, Sprints, Dashboard, RiskAI) trừ khi gọi IgnoreQueryFilters.
+        builder.HasQueryFilter(t => !t.IsDeleted);
 
         builder.HasIndex(t => new { t.ProjectId, t.Status });
         builder.HasIndex(t => t.AssigneeId);
