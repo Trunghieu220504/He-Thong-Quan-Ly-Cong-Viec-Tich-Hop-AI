@@ -12,3 +12,11 @@ public interface IIntegrationEventHandler<in TEvent> where TEvent : IIntegration
 {
     Task Handle(TEvent @event, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Bus báo lỗi handler cho bên phát: <c>PublishAsync</c> ném <see cref="AggregateException"/> nếu có handler lỗi
+/// (sau khi đã chạy hết các handler). Tách thành interface riêng để bus mặc định (bỏ qua lỗi) không bị đổi hành vi.
+/// </summary>
+public interface IStrictIntegrationEventBus : IIntegrationEventBus
+{
+}
