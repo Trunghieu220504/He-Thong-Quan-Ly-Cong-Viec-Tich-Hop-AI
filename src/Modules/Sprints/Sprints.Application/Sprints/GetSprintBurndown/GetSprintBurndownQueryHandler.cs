@@ -24,9 +24,11 @@ public sealed class GetSprintBurndownQueryHandler(
         if (role is null)
             return Result<SprintBurndownDto>.Forbidden("Bạn không phải thành viên của dự án này.");
 
+        // Số liệu lấy theo task còn tồn tại: task đã xóa mềm không còn được tính vào tổng lẫn phần đã xong.
         var taskIds = sprint.Tasks.Select(task => task.TaskId).ToArray();
-        var completedTasks = (await tasks.CountByStatusAsync(taskIds, cancellationToken)).Done;
-        var totalTasks = taskIds.Length;
+        var counts = await tasks.CountByStatusAsync(taskIds, cancellationToken);
+        var completedTasks = counts.Done;
+        var totalTasks = counts.Total;
 
         return Result<SprintBurndownDto>.Success(new SprintBurndownDto(
             sprint.Id,

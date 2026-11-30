@@ -9,6 +9,7 @@ using TaskManagement.Application.Tasks;
 using TaskManagement.Application.Tasks.AssignTask;
 using TaskManagement.Application.Tasks.ChangeTaskStatus;
 using TaskManagement.Application.Tasks.CreateTask;
+using TaskManagement.Application.Tasks.DeleteTask;
 using TaskManagement.Application.Tasks.UpdateTask;
 using TaskManagement.Domain.Entities;
 using TaskManagement.Domain.Enums;
@@ -66,6 +67,10 @@ internal sealed class TaskEventFixture : IDisposable
         ActivatorUtilities.CreateInstance<UpdateTaskCommandHandler>(_services)
             .Handle(new UpdateTaskCommand(Task.Id, ActorId, title, null, "High", null, null, 0, expectedVersion), ct);
 
+    public Task<Result> DeleteAsync(Guid? taskId = null, CancellationToken ct = default) =>
+        ActivatorUtilities.CreateInstance<DeleteTaskCommandHandler>(_services)
+            .Handle(new DeleteTaskCommand(taskId ?? Task.Id, ActorId), ct);
+
     public Task<Result<TaskDto>> CreateAsync(Guid? assignee, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<CreateTaskCommandHandler>(_services)
             .Handle(new CreateTaskCommand(ProjectId, ActorId, "Created assigned task", null,
@@ -78,7 +83,7 @@ internal sealed class FakeTaskRepository : ITaskRepository
 {
     public List<ProjectTask> Tasks { get; } = [];
     public Task<ProjectTask?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Tasks.SingleOrDefault(t => t.Id == id));
+        Task.FromResult(Tasks.SingleOrDefault(t => t.Id == id && !t.IsDeleted)); // như query filter xóa mềm của EF
     public void Add(ProjectTask task) => Tasks.Add(task);
     public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(
         Guid projectId, ProjectTaskStatus? status, int page, int pageSize,

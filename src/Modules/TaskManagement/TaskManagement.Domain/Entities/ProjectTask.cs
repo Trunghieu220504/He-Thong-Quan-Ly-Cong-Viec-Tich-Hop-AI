@@ -22,6 +22,11 @@ public sealed class ProjectTask : AggregateRoot<Guid>
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
 
+    /// <summary>Xóa mềm: dòng vẫn còn trong DB để giữ lịch sử, nhưng mọi truy vấn mặc định đều bỏ qua.</summary>
+    public bool IsDeleted { get; private set; }
+    public DateTime? DeletedAt { get; private set; }
+    public Guid? DeletedBy { get; private set; }
+
     /// <summary>
     /// Phiên bản của công việc, tăng 1 sau mỗi thay đổi thật sự. Client gửi lại phiên bản đã đọc khi sửa;
     /// khác phiên bản hiện tại nghĩa là người khác đã sửa trước (xem <see cref="EnsureVersion"/>). Đồng thời là
@@ -137,6 +142,25 @@ public sealed class ProjectTask : AggregateRoot<Guid>
 
         AssigneeId = assigneeId;
         MarkModified();
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Xóa mềm công việc (tính là một thay đổi nên tăng <see cref="Version"/>). Gọi lại trên task đã xóa không đổi gì
+    /// (giữ người và thời điểm xóa đầu tiên).
+    /// </summary>
+    public Result Delete(Guid deletedBy)
+    {
+        if (deletedBy == Guid.Empty)
+            return Result.Failure("DeletedBy không hợp lệ.");
+
+        if (IsDeleted)
+            return Result.Success();
+
+        IsDeleted = true;
+        DeletedBy = deletedBy;
+        MarkModified();
+        DeletedAt = UpdatedAt;
         return Result.Success();
     }
 

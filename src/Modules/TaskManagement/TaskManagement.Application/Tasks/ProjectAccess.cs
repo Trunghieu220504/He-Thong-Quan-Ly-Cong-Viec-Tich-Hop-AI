@@ -7,6 +7,8 @@ namespace TaskManagement.Application.Tasks;
 internal static class ProjectAccess
 {
     private const string Viewer = "Viewer";
+    private const string Owner = "Owner";
+    private const string Admin = "Admin";
 
     /// <summary>Thành viên bất kỳ được xem; ghi (tạo/sửa) yêu cầu vai trò khác Viewer.</summary>
     public static async Task<Result> RequireAsync(
@@ -14,17 +16,33 @@ internal static class ProjectAccess
     {
         var role = await projects.GetMemberRoleAsync(projectId, userId, cancellationToken);
         if (role is null)
-        {
-            return await projects.ProjectExistsAsync(projectId, cancellationToken)
-                ? Result.Forbidden("Bạn không phải thành viên của dự án này.")
-                : Result.NotFound("Không tìm thấy dự án.");
-        }
+            return await NotMemberAsync(projects, projectId, cancellationToken);
 
         if (write && string.Equals(role, Viewer, StringComparison.OrdinalIgnoreCase))
             return Result.Forbidden("Vai trò Viewer chỉ được xem công việc, không được tạo hoặc chỉnh sửa.");
 
         return Result.Success();
     }
+
+    /// <summary>Thao tác quản trị (vd. xóa công việc) chỉ dành cho Owner hoặc Admin của dự án.</summary>
+    public static async Task<Result> RequireManagerAsync(
+        IProjectsModuleApi projects, Guid projectId, Guid userId, string deniedMessage, CancellationToken cancellationToken)
+    {
+        var role = await projects.GetMemberRoleAsync(projectId, userId, cancellationToken);
+        if (role is null)
+            return await NotMemberAsync(projects, projectId, cancellationToken);
+
+        var isManager = string.Equals(role, Owner, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, Admin, StringComparison.OrdinalIgnoreCase);
+
+        return isManager ? Result.Success() : Result.Forbidden(deniedMessage);
+    }
+
+    private static async Task<Result> NotMemberAsync(
+        IProjectsModuleApi projects, Guid projectId, CancellationToken cancellationToken) =>
+        await projects.ProjectExistsAsync(projectId, cancellationToken)
+            ? Result.Forbidden("Bạn không phải thành viên của dự án này.")
+            : Result.NotFound("Không tìm thấy dự án.");
 
     /// <summary>Người được giao phải là thành viên của chính dự án chứa công việc.</summary>
     public static async Task<Result> RequireAssigneeIsMemberAsync(

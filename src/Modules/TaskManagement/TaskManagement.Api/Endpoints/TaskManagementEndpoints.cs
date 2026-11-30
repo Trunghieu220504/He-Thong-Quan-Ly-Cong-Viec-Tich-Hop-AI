@@ -8,6 +8,7 @@ using SharedKernel;
 using TaskManagement.Application.Tasks.AssignTask;
 using TaskManagement.Application.Tasks.ChangeTaskStatus;
 using TaskManagement.Application.Tasks.CreateTask;
+using TaskManagement.Application.Tasks.DeleteTask;
 using TaskManagement.Application.Tasks.GetProjectTasks;
 using TaskManagement.Application.Tasks.GetTaskById;
 
@@ -79,6 +80,15 @@ public static class TaskManagementEndpoints
             var result = await sender.Send(new UpdateTaskCommand(taskId, userId, req.Title, req.Description,
                 req.Priority, req.DueDate, req.EstimatedHours, req.ProgressPercent, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
+
+        // Xóa mềm; chỉ Owner/Admin của dự án. Thành công trả 204, task không tồn tại hoặc đã xóa trả 404.
+        group.MapDelete("/tasks/{taskId:guid}", async (
+            Guid taskId, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new DeleteTaskCommand(taskId, userId), ct);
+            return result.IsSuccess ? Results.NoContent() : ToProblem(result);
         });
         return app;
     }

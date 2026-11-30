@@ -25,6 +25,12 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
         builder.Property(t => t.CreatedBy).IsRequired();
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.Property(t => t.UpdatedAt);
+        builder.Property(t => t.IsDeleted).HasDefaultValue(false).IsRequired();
+        builder.Property(t => t.DeletedAt);
+        builder.Property(t => t.DeletedBy);
+
+        // Task đã xóa mềm bị ẩn khỏi mọi truy vấn (API, thống kê, Sprints, Dashboard, RiskAI) trừ khi gọi IgnoreQueryFilters.
+        builder.HasQueryFilter(t => !t.IsDeleted);
 
         // Token đồng thời: UPDATE ... WHERE Version = <đã đọc>. Hai lần lưu cùng đọc một phiên bản thì lần sau
         // không khớp dòng nào và EF ném DbUpdateConcurrencyException. Dòng cũ lấy phiên bản 1 từ giá trị mặc định.
