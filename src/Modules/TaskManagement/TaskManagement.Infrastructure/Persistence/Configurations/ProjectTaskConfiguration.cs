@@ -26,6 +26,10 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.Property(t => t.UpdatedAt);
 
+        // Token đồng thời: UPDATE ... WHERE Version = <đã đọc>. Hai lần lưu cùng đọc một phiên bản thì lần sau
+        // không khớp dòng nào và EF ném DbUpdateConcurrencyException. Dòng cũ lấy phiên bản 1 từ giá trị mặc định.
+        builder.Property(t => t.Version).HasDefaultValue(ProjectTask.InitialVersion).IsConcurrencyToken();
+
         builder.HasIndex(t => new { t.ProjectId, t.Status });
         builder.HasIndex(t => t.AssigneeId);
 

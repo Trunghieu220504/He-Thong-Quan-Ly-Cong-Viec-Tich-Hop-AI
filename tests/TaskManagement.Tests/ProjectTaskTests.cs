@@ -304,6 +304,57 @@ public sealed class ProjectTaskTests
         Assert.Null(task.UpdatedAt);
     }
 
+    // ---------- Version (concurrency token) ----------
+
+    [Fact]
+    public void New_task_starts_at_the_initial_version()
+    {
+        Assert.Equal(ProjectTask.InitialVersion, NewTask(estimatedHours: 5, progress: 20).Version);
+    }
+
+    [Fact]
+    public void Each_real_change_bumps_the_version_by_one()
+    {
+        var task = NewTask();
+
+        Assert.True(task.Update("Mới", null, TaskPriority.High, null, null, 0).IsSuccess);
+        Assert.Equal(ProjectTask.InitialVersion + 1, task.Version);
+
+        Assert.True(task.ChangeStatus(ProjectTaskStatus.InProgress).IsSuccess);
+        Assert.Equal(ProjectTask.InitialVersion + 2, task.Version);
+
+        Assert.True(task.Assign(Guid.NewGuid()).IsSuccess);
+        Assert.Equal(ProjectTask.InitialVersion + 3, task.Version);
+    }
+
+    [Fact]
+    public void No_op_and_rejected_changes_keep_the_version()
+    {
+        var assignee = Guid.NewGuid();
+        var task = NewTask(assignee: assignee);
+
+        task.ChangeStatus(ProjectTaskStatus.Todo);        // cùng trạng thái
+        task.Assign(assignee);                            // cùng người được giao
+        task.Assign(Guid.Empty);                          // bị từ chối
+        task.ChangeStatus((ProjectTaskStatus)99);         // bị từ chối
+        task.Update("", null, TaskPriority.Low, null, null, 0); // bị từ chối
+
+        Assert.Equal(ProjectTask.InitialVersion, task.Version);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(2, false)]
+    public void EnsureVersion_only_conflicts_when_a_different_version_is_supplied(int? expected, bool ok)
+    {
+        var result = NewTask().EnsureVersion(expected);
+
+        Assert.Equal(ok, result.IsSuccess);
+        if (!ok) Assert.Equal(ErrorType.Conflict, result.ErrorType);
+    }
+
     private static void AssertUnchanged(ProjectTask task)
     {
         Assert.Equal("Task", task.Title);

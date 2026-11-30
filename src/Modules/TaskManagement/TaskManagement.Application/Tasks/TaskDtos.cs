@@ -11,6 +11,6 @@ public sealed record TaskDto(
     string? AssigneeName,
     DateTime? DueDate,
     DateTime CreatedAt,
-    DateTime? UpdatedAt, double? EstimatedHours, int ProgressPercent);
+    DateTime? UpdatedAt, double? EstimatedHours, int ProgressPercent, int Version);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);

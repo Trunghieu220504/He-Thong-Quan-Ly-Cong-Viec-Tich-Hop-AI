@@ -7,6 +7,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
 {
     public const int TitleMaxLength = 200;
     public const int DescriptionMaxLength = 2000;
+    public const int InitialVersion = 1;
 
     public Guid ProjectId { get; private set; }
     public string Title { get; private set; } = string.Empty;
@@ -20,6 +21,13 @@ public sealed class ProjectTask : AggregateRoot<Guid>
     public Guid CreatedBy { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
+
+    /// <summary>
+    /// Phiên bản của công việc, tăng 1 sau mỗi thay đổi thật sự. Client gửi lại phiên bản đã đọc khi sửa;
+    /// khác phiên bản hiện tại nghĩa là người khác đã sửa trước (xem <see cref="EnsureVersion"/>). Đồng thời là
+    /// concurrency token của EF để chặn hai lần lưu đồng thời cùng đọc một phiên bản.
+    /// </summary>
+    public int Version { get; private set; } = InitialVersion;
 
     private ProjectTask() { }
 
@@ -70,8 +78,18 @@ public sealed class ProjectTask : AggregateRoot<Guid>
         var updated = task.Update(title, description, priority, dueDate, estimatedHours, progressPercent);
         if (updated.IsFailure) return Result<ProjectTask>.ValidationFailure(updated.Error!);
         task.UpdatedAt = null;
+        task.Version = InitialVersion; // Update ở trên chỉ để dùng lại bước kiểm tra, tạo mới vẫn là phiên bản đầu.
         return Result<ProjectTask>.Success(task);
     }
+
+    /// <summary>
+    /// Kiểm tra phiên bản client đã đọc còn khớp hiện tại không. <c>null</c> = client không gửi phiên bản,
+    /// bỏ qua kiểm tra này (vẫn còn chặn của concurrency token lúc lưu).
+    /// </summary>
+    public Result EnsureVersion(int? expectedVersion) =>
+        expectedVersion is { } expected && expected != Version
+            ? Result.Conflict("Công việc đã được người khác thay đổi. Hãy tải lại rồi sửa lại.")
+            : Result.Success();
 
     public Result Update(string title, string? description, TaskPriority priority, DateTime? dueDate,
         double? estimatedHours, int progressPercent)
@@ -90,7 +108,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
         DueDate = NormalizeToUtc(dueDate);
         EstimatedHours = estimatedHours;
         ProgressPercent = Status == ProjectTaskStatus.Done ? 100 : progressPercent;
-        UpdatedAt = DateTime.UtcNow;
+        MarkModified();
         return Result.Success();
     }
 
@@ -104,7 +122,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
 
         Status = status;
         if (status == ProjectTaskStatus.Done) ProgressPercent = 100;
-        UpdatedAt = DateTime.UtcNow;
+        MarkModified();
         return Result.Success();
     }
 
@@ -118,8 +136,14 @@ public sealed class ProjectTask : AggregateRoot<Guid>
             return Result.Success();
 
         AssigneeId = assigneeId;
-        UpdatedAt = DateTime.UtcNow;
+        MarkModified();
         return Result.Success();
+    }
+
+    private void MarkModified()
+    {
+        UpdatedAt = DateTime.UtcNow;
+        Version++;
     }
 
     // Npgsql chỉ ghi timestamptz với DateTime Kind=Utc; ngày không kèm múi giờ được coi là UTC.

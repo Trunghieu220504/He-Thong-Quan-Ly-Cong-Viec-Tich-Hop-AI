@@ -33,6 +33,10 @@ public sealed class ChangeTaskStatusCommandHandler(
         if (access.IsFailure)
             return ProjectAccess.ToFailure<TaskDto>(access);
 
+        var version = task.EnsureVersion(request.ExpectedVersion);
+        if (version.IsFailure)
+            return ProjectAccess.ToFailure<TaskDto>(version);
+
         TaskParsing.TryParseStatus(request.Status, out var status);
         var previousStatus = task.Status;
         var changed = task.ChangeStatus(status);
@@ -48,7 +52,10 @@ public sealed class ChangeTaskStatusCommandHandler(
                 task.CreatedBy, request.ActorId));
         }
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        var saved = await TaskConcurrency.SaveAsync(unitOfWork, cancellationToken);
+        if (saved.IsFailure)
+            return ProjectAccess.ToFailure<TaskDto>(saved);
+
         await outbox.DispatchAsync(cancellationToken);
 
         var assigneeName = await TaskDtoMapper.GetDisplayNameAsync(identity, task.AssigneeId, cancellationToken);

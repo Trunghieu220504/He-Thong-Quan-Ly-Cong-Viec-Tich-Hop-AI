@@ -16,7 +16,7 @@ internal static class TaskDtoMapper
         assigneeName,
         task.DueDate,
         task.CreatedAt,
-        task.UpdatedAt, task.EstimatedHours, task.ProgressPercent);
+        task.UpdatedAt, task.EstimatedHours, task.ProgressPercent, task.Version);
 
     public static async Task<string?> GetDisplayNameAsync(
         IIdentityModuleApi identity, Guid? userId, CancellationToken cancellationToken)
