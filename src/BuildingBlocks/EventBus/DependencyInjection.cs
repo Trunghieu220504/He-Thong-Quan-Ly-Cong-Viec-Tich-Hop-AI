@@ -6,12 +6,14 @@ namespace EventBus;
 public static class DependencyInjection
 {
     /// <summary>
-    /// Đăng ký <see cref="IIntegrationEventBus"/> chạy trong tiến trình (Scoped). Dùng TryAdd nên nếu sau này
-    /// có bản cài đặt khác (ví dụ Outbox) đăng ký trước thì bản đó được giữ lại.
+    /// Đăng ký bus chạy trong tiến trình (Scoped):
+    /// <see cref="IIntegrationEventBus"/> bỏ qua lỗi handler, <see cref="IStrictIntegrationEventBus"/> báo lỗi
+    /// handler cho Outbox. Dùng TryAdd nên nếu bản cài đặt khác đăng ký trước thì bản đó được giữ lại.
     /// </summary>
     public static IServiceCollection AddInProcessEventBus(this IServiceCollection services)
     {
         services.TryAddScoped<IIntegrationEventBus, InProcessIntegrationEventBus>();
+        services.TryAddScoped<IStrictIntegrationEventBus, StrictInProcessIntegrationEventBus>();
         return services;
     }
 }

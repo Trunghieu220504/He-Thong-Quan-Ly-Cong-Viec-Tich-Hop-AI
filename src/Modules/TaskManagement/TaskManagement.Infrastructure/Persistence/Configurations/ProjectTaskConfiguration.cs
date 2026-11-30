@@ -32,6 +32,10 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
         // Task đã xóa mềm bị ẩn khỏi mọi truy vấn (API, thống kê, Sprints, Dashboard, RiskAI) trừ khi gọi IgnoreQueryFilters.
         builder.HasQueryFilter(t => !t.IsDeleted);
 
+        // Token đồng thời: UPDATE ... WHERE Version = <đã đọc>. Hai lần lưu cùng đọc một phiên bản thì lần sau
+        // không khớp dòng nào và EF ném DbUpdateConcurrencyException. Dòng cũ lấy phiên bản 1 từ giá trị mặc định.
+        builder.Property(t => t.Version).HasDefaultValue(ProjectTask.InitialVersion).IsConcurrencyToken();
+
         builder.HasIndex(t => new { t.ProjectId, t.Status });
         builder.HasIndex(t => t.AssigneeId);
 

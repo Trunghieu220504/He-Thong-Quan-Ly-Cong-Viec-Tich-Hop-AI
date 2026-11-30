@@ -15,6 +15,19 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
     public DbSet<ProjectTask> Tasks => Set<ProjectTask>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
+    /// <summary>Đổi lỗi đồng thời của EF thành <see cref="TaskConcurrencyException"/> để Application không phụ thuộc EF.</summary>
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new TaskConcurrencyException(ex);
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);

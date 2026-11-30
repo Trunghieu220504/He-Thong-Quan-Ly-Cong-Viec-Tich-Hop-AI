@@ -22,6 +22,22 @@ public class DependencyInjectionTests
     }
 
     [Fact]
+    public void AddInProcessEventBus_DangKyThemBusBaoLoiChoOutbox()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddInProcessEventBus();
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+
+        using var scope = provider.CreateScope();
+
+        Assert.IsType<StrictInProcessIntegrationEventBus>(
+            scope.ServiceProvider.GetRequiredService<IStrictIntegrationEventBus>());
+        // Bus mặc định vẫn là bản bỏ qua lỗi, không bị đổi hành vi.
+        Assert.IsType<InProcessIntegrationEventBus>(scope.ServiceProvider.GetRequiredService<IIntegrationEventBus>());
+    }
+
+    [Fact]
     public void AddInProcessEventBus_KhongGhiDeBanCaiDatDaDangKyTruoc()
     {
         var services = new ServiceCollection();

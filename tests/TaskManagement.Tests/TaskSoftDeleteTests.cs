@@ -53,6 +53,19 @@ public sealed class TaskSoftDeleteTests
     }
 
     [Fact]
+    public void Delete_bumps_the_version_once_and_repeating_it_does_not()
+    {
+        var task = NewTask();
+        var before = task.Version;
+
+        task.Delete(Guid.NewGuid());
+        Assert.Equal(before + 1, task.Version);
+
+        task.Delete(Guid.NewGuid());
+        Assert.Equal(before + 1, task.Version);
+    }
+
+    [Fact]
     public void Delete_again_keeps_the_first_actor_and_time()
     {
         var task = NewTask();

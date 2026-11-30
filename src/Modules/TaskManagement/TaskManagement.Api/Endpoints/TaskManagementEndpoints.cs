@@ -19,11 +19,12 @@ public static class TaskManagementEndpoints
     public sealed record CreateTaskRequest(
         string Title, string? Description, string Priority, Guid? AssigneeId, DateTime? DueDate, double? EstimatedHours = null, int ProgressPercent = 0);
 
-    public sealed record UpdateTaskRequest(string Title, string? Description, string Priority, DateTime? DueDate, double? EstimatedHours, int ProgressPercent);
+    // Version = phiên bản trong TaskDto mà client đã đọc; lệch với hiện tại thì 409. Bỏ trống thì không kiểm tra.
+    public sealed record UpdateTaskRequest(string Title, string? Description, string Priority, DateTime? DueDate, double? EstimatedHours, int ProgressPercent, int? Version = null);
 
-    public sealed record ChangeTaskStatusRequest(string Status);
+    public sealed record ChangeTaskStatusRequest(string Status, int? Version = null);
 
-    public sealed record AssignTaskRequest(Guid? AssigneeId);
+    public sealed record AssignTaskRequest(Guid? AssigneeId, int? Version = null);
 
     public static IEndpointRouteBuilder MapTaskManagementEndpoints(this IEndpointRouteBuilder app)
     {
@@ -61,7 +62,7 @@ public static class TaskManagementEndpoints
             Guid taskId, ChangeTaskStatusRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
-            var result = await sender.Send(new ChangeTaskStatusCommand(taskId, userId, req.Status), ct);
+            var result = await sender.Send(new ChangeTaskStatusCommand(taskId, userId, req.Status, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 
@@ -69,7 +70,7 @@ public static class TaskManagementEndpoints
             Guid taskId, AssignTaskRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
-            var result = await sender.Send(new AssignTaskCommand(taskId, userId, req.AssigneeId), ct);
+            var result = await sender.Send(new AssignTaskCommand(taskId, userId, req.AssigneeId, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 
@@ -77,7 +78,7 @@ public static class TaskManagementEndpoints
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
             var result = await sender.Send(new UpdateTaskCommand(taskId, userId, req.Title, req.Description,
-                req.Priority, req.DueDate, req.EstimatedHours, req.ProgressPercent), ct);
+                req.Priority, req.DueDate, req.EstimatedHours, req.ProgressPercent, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 

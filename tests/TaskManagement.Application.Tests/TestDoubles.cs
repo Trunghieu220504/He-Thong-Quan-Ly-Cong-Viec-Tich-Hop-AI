@@ -10,6 +10,7 @@ using TaskManagement.Application.Tasks.AssignTask;
 using TaskManagement.Application.Tasks.ChangeTaskStatus;
 using TaskManagement.Application.Tasks.CreateTask;
 using TaskManagement.Application.Tasks.DeleteTask;
+using TaskManagement.Application.Tasks.UpdateTask;
 using TaskManagement.Domain.Entities;
 using TaskManagement.Domain.Enums;
 
@@ -54,13 +55,17 @@ internal sealed class TaskEventFixture : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(operation))
     };
 
-    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, CancellationToken ct = default) =>
+    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, CancellationToken ct = default, int? expectedVersion = null) =>
         ActivatorUtilities.CreateInstance<AssignTaskCommandHandler>(_services)
-            .Handle(new AssignTaskCommand(Task.Id, ActorId, assignee), ct);
+            .Handle(new AssignTaskCommand(Task.Id, ActorId, assignee, expectedVersion), ct);
 
-    public Task<Result<TaskDto>> StatusAsync(string status, CancellationToken ct = default) =>
+    public Task<Result<TaskDto>> StatusAsync(string status, CancellationToken ct = default, int? expectedVersion = null) =>
         ActivatorUtilities.CreateInstance<ChangeTaskStatusCommandHandler>(_services)
-            .Handle(new ChangeTaskStatusCommand(Task.Id, ActorId, status), ct);
+            .Handle(new ChangeTaskStatusCommand(Task.Id, ActorId, status, expectedVersion), ct);
+
+    public Task<Result<TaskDto>> UpdateAsync(string title, int? expectedVersion = null, CancellationToken ct = default) =>
+        ActivatorUtilities.CreateInstance<UpdateTaskCommandHandler>(_services)
+            .Handle(new UpdateTaskCommand(Task.Id, ActorId, title, null, "High", null, null, 0, expectedVersion), ct);
 
     public Task<Result> DeleteAsync(Guid? taskId = null, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<DeleteTaskCommandHandler>(_services)

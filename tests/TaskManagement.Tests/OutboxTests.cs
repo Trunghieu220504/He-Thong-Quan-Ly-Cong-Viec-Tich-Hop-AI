@@ -17,7 +17,10 @@ using ContractStatus = TaskManagement.Contracts.ProjectTaskStatus;
 
 namespace TaskManagement.Tests;
 
-/// <summary>Outbox thật trên SQLite: ghi cùng transaction, gửi tức thì sau khi lưu, lỗi gửi không làm hỏng task.</summary>
+/// <summary>
+/// Outbox thật trên SQLite: ghi cùng transaction, gửi tức thì sau khi lưu, lỗi gửi không làm hỏng task
+/// và được ghi nhận vào dòng outbox để bộ xử lý nền gửi lại (xem <see cref="OutboxProcessorTests"/>).
+/// </summary>
 public sealed class OutboxTests
 {
     private static TaskAssignedIntegrationEvent NewAssigned(Guid? taskId = null) => new(
@@ -138,7 +141,11 @@ public sealed class OutboxTests
         await f.Outbox.DispatchAsync(); // không ném: task đã lưu
 
         f.Db.ChangeTracker.Clear();
-        Assert.Null((await f.Db.OutboxMessages.SingleAsync()).ProcessedAtUtc);
+        var row = await f.Db.OutboxMessages.SingleAsync();
+        Assert.Null(row.ProcessedAtUtc);
+        Assert.Equal(1, row.FailedAttempts);
+        Assert.NotNull(row.LastAttemptAtUtc);
+        Assert.Equal("InvalidOperationException: bus down", row.LastError);
     }
 
     [Fact]
@@ -158,7 +165,9 @@ public sealed class OutboxTests
         f.Db.ChangeTracker.Clear();
         var rows = await f.Db.OutboxMessages.ToListAsync();
         Assert.Equal(1, rows.Count(r => r.ProcessedAtUtc is not null));
-        Assert.Equal(typeof(TaskAssignedIntegrationEvent).FullName, rows.Single(r => r.ProcessedAtUtc is null).EventType);
+        var failed = rows.Single(r => r.ProcessedAtUtc is null);
+        Assert.Equal(typeof(TaskAssignedIntegrationEvent).FullName, failed.EventType);
+        Assert.Equal(1, failed.FailedAttempts);
     }
 
     [Fact]
@@ -193,7 +202,7 @@ public sealed class OutboxTests
     }
 
     [Fact]
-    public async Task Real_in_process_bus_reaches_subscribers_and_handler_failure_does_not_throw()
+    public async Task Real_strict_bus_reaches_subscribers_and_handler_failure_is_recorded_without_throwing()
     {
         await using var f = await Fixture.CreateAsync(useRealBus: true);
         var e = NewAssigned();
@@ -203,6 +212,13 @@ public sealed class OutboxTests
         await f.Outbox.DispatchAsync();
 
         Assert.Equal(e, Assert.Single(f.Subscriber.Received));
+        // Handler lỗi không làm hỏng request nhưng dòng outbox phải ở lại để gửi lại (trước đây bị đánh dấu đã xử lý).
+        f.Db.ChangeTracker.Clear();
+        var row = await f.Db.OutboxMessages.SingleAsync();
+        Assert.Null(row.ProcessedAtUtc);
+        Assert.Equal(1, row.FailedAttempts);
+        // Lỗi gốc của handler (không chỉ thông báo chung của AggregateException) phải có trong LastError.
+        Assert.Contains("InvalidOperationException: Simulated notification failure", row.LastError);
     }
 
     [Fact]
@@ -244,7 +260,7 @@ public sealed class OutboxTests
         }
     }
 
-    private sealed class FakeBus : IIntegrationEventBus
+    private sealed class FakeBus : IStrictIntegrationEventBus
     {
         public List<object> Published { get; } = [];
         public Exception? Failure { get; set; }
@@ -309,7 +325,7 @@ public sealed class OutboxTests
             }
             else
             {
-                services.AddSingleton<IIntegrationEventBus>(bus);
+                services.AddSingleton<IStrictIntegrationEventBus>(bus);
             }
             var provider = services.BuildServiceProvider();
             var scope = provider.CreateScope();

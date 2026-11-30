@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SharedKernel;
 
@@ -13,7 +12,8 @@ namespace EventBus;
 /// Ngoại lệ duy nhất: khi <c>cancellationToken</c> bị hủy thì <see cref="OperationCanceledException"/> được ném tiếp.
 /// </para>
 /// <para>
-/// Lưu ý: bus này không bền vững (tiến trình chết giữa lúc lưu và publish thì mất sự kiện); Outbox là việc Should O1.
+/// Bus này không bền vững và không báo lỗi handler cho bên phát. Nơi cần biết handler có lỗi hay không
+/// (Outbox: để gửi lại) dùng <see cref="IStrictIntegrationEventBus"/>.
 /// Đăng ký Scoped để handler dùng chung scope (DbContext, v.v.) với bên phát.
 /// </para>
 /// </summary>
@@ -31,30 +31,14 @@ public sealed class InProcessIntegrationEventBus : IIntegrationEventBus
     public async Task PublishAsync<TEvent>(TEvent @event, CancellationToken cancellationToken = default)
         where TEvent : IIntegrationEvent
     {
-        ArgumentNullException.ThrowIfNull(@event);
+        var failures = await HandlerInvoker.InvokeAllAsync(_services, @event, cancellationToken);
 
-        // Chỉ gọi handler đăng ký cho đúng kiểu TEvent; ToArray để không bị ảnh hưởng nếu collection đổi trong lúc chạy.
-        var handlers = _services.GetServices<IIntegrationEventHandler<TEvent>>().ToArray();
-
-        foreach (var handler in handlers)
+        foreach (var failure in failures)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            try
-            {
-                await handler.Handle(@event, cancellationToken);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                // Q3: lỗi của handler không được làm hỏng thao tác của bên phát.
-                _logger.LogError(ex,
-                    "Handler {Handler} lỗi khi xử lý sự kiện {EventType}; bỏ qua và chạy tiếp handler khác.",
-                    handler.GetType().FullName, typeof(TEvent).Name);
-            }
+            // Q3: lỗi của handler không được làm hỏng thao tác của bên phát.
+            _logger.LogError(failure.Error,
+                "Handler {Handler} lỗi khi xử lý sự kiện {EventType}; bỏ qua và chạy tiếp handler khác.",
+                failure.Handler, typeof(TEvent).Name);
         }
     }
 }

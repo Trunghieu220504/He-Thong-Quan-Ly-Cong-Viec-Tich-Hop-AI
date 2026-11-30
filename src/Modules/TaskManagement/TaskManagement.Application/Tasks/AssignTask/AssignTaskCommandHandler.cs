@@ -31,6 +31,10 @@ public sealed class AssignTaskCommandHandler(
         if (access.IsFailure)
             return ProjectAccess.ToFailure<TaskDto>(access);
 
+        var version = task.EnsureVersion(request.ExpectedVersion);
+        if (version.IsFailure)
+            return ProjectAccess.ToFailure<TaskDto>(version);
+
         if (request.AssigneeId is { } assigneeId)
         {
             var assignee = await ProjectAccess.RequireAssigneeIsMemberAsync(projects, task.ProjectId, assigneeId, cancellationToken);
@@ -51,7 +55,10 @@ public sealed class AssignTaskCommandHandler(
                 task.AssigneeId, previousAssigneeId, request.ActorId));
         }
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        var saved = await TaskConcurrency.SaveAsync(unitOfWork, cancellationToken);
+        if (saved.IsFailure)
+            return ProjectAccess.ToFailure<TaskDto>(saved);
+
         await outbox.DispatchAsync(cancellationToken);
 
         var assigneeName = await TaskDtoMapper.GetDisplayNameAsync(identity, task.AssigneeId, cancellationToken);

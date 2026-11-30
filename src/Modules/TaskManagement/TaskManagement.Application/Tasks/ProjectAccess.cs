@@ -58,6 +58,7 @@ internal static class ProjectAccess
     {
         ErrorType.NotFound => Result<T>.NotFound(failure.Error!),
         ErrorType.Forbidden => Result<T>.Forbidden(failure.Error!),
+        ErrorType.Conflict => Result<T>.Conflict(failure.Error!),
         _ => Result<T>.ValidationFailure(failure.Error!)
     };
 }
