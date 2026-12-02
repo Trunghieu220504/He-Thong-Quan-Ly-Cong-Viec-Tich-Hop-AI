@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TaskDetailModal } from '../components/TaskDetailModal.tsx'
+import { deleteTask } from './tasks.ts'
+import { detachTask, getProjectSprints } from './sprints.ts'
+import type { TaskItem } from '../types/task.ts'
+
+vi.mock('./tasks.ts', () => ({ deleteTask: vi.fn(), updateTask: vi.fn() }))
+vi.mock('./risk.ts', () => ({ getTaskRisk: async () => null }))
+vi.mock('./sprints.ts', () => ({ canDetachTask: true, detachTask: vi.fn(), getProjectSprints: vi.fn() }))
+
+const task: TaskItem = { id: 't1', projectId: 'p1', title: 'Công việc A', status: 'Todo', priority: 'Low', createdAt: '' }
+let root: Root
+let host: HTMLDivElement
+let client: QueryClient
+const onClose = vi.fn()
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  vi.clearAllMocks()
+  vi.mocked(getProjectSprints).mockResolvedValue([])
+  host = document.createElement('div')
+  root = createRoot(host)
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+})
+afterEach(() => { act(() => root.unmount()); client.clear() })
+
+async function render(canManage: boolean) {
+  await act(async () => root.render(createElement(QueryClientProvider, { client },
+    createElement(TaskDetailModal, { task, isOpen: true, members: [], canManage, onClose }))))
+  return Array.from(host.querySelectorAll('button')).find((button) => button.textContent === 'Xóa công việc')
+}
+
+it('hides deletion from a member who can edit tasks', async () => {
+  expect(await render(false)).toBeUndefined()
+})
+
+it('detaches only the selected sprint membership and keeps the task on the board', async () => {
+  const key = ['sprints', task.projectId]
+  const memberships = [
+    { id: 's1', name: 'Sprint A', status: 'Active' as const, tasks: [{ taskId: task.id }] },
+    { id: 's2', name: 'Sprint B', status: 'Active' as const, tasks: [{ taskId: 'another' }] },
+  ]
+  client.setQueryData(key, memberships)
+  vi.mocked(getProjectSprints).mockResolvedValueOnce(memberships).mockResolvedValue([])
+  client.setQueryData(['tasks', task.projectId], [task])
+  await render(true)
+  const buttons = Array.from(host.querySelectorAll('button')).filter((button) => button.textContent === 'Gỡ khỏi Sprint')
+  expect(buttons).toHaveLength(1)
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  await act(async () => buttons[0].click())
+  expect(detachTask).toHaveBeenCalledWith('s1', task.id)
+  expect(deleteTask).not.toHaveBeenCalled()
+  expect(client.getQueryData(key)).toEqual([])
+  expect(client.getQueryData(['tasks', task.projectId])).toEqual([task])
+})
+
+it('requires confirmation and removes only the deleted task from the board', async () => {
+  client.setQueryData(['tasks', task.projectId], [task, { ...task, id: 't2' }])
+  const button = await render(true)
+  expect(button).toBeDefined()
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  await act(async () => button!.click())
+  expect(deleteTask).not.toHaveBeenCalled()
+  confirm.mockReturnValue(true)
+  await act(async () => button!.click())
+  expect(deleteTask).toHaveBeenCalledWith(task.id)
+  expect(client.getQueryData(['tasks', task.projectId])).toEqual([{ ...task, id: 't2' }])
+  expect(onClose).toHaveBeenCalledOnce()
+})

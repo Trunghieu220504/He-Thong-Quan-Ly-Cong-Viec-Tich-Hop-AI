@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getTaskRisk } from '../api/risk.ts'
-import { updateTask } from '../api/tasks.ts'
+import { canDetachTask, detachTask, getProjectSprints } from '../api/sprints.ts'
+import { deleteTask, updateTask } from '../api/tasks.ts'
 import type { ProjectMember } from '../types/project.ts'
 import type { TaskItem, TaskPriority, TaskStatus } from '../types/task.ts'
 import {
@@ -18,6 +19,7 @@ interface Props {
   task: TaskItem | null
   members: ProjectMember[]
   isViewer?: boolean
+  canManage: boolean
   onClose: () => void
 }
 
@@ -25,7 +27,7 @@ function getTaskKey(taskId: string): string {
   return taskId
 }
 
-export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClose }: Props) {
+export function TaskDetailModal({ isOpen, task, members, isViewer = false, canManage, onClose }: Props) {
   const queryClient = useQueryClient()
 
   const [title, setTitle] = useState('')
@@ -59,7 +61,11 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
     staleTime: 60 * 1000,
   })
 
-  // Mutation cập nhật thông tin task
+  const sprints = useQuery({
+    queryKey: ['sprints', task?.projectId],
+    queryFn: () => getProjectSprints(task!.projectId),
+    enabled: isOpen && !!task && canManage,
+  })
   const updateMutation = useMutation({
     mutationFn: async () => {
       if (!task) return
@@ -89,12 +95,36 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
     },
   })
 
+  const deletion = useMutation({
+    mutationFn: (item: TaskItem) => deleteTask(item.id),
+    onSuccess: (_, item) => {
+      queryClient.setQueryData<TaskItem[]>(['tasks', item.projectId], (items) => items?.filter((t) => t.id !== item.id))
+      void queryClient.invalidateQueries({ queryKey: ['tasks', item.projectId] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', item.projectId] })
+      onClose()
+    },
+    onError: (err) => setErrorMsg(err.message),
+  })
+  const removal = useMutation({
+    mutationFn: ({ sprintId, taskId }: { sprintId: string; taskId: string }) => detachTask(sprintId, taskId),
+    onSuccess: async () => {
+      setSuccessMsg('Đã gỡ công việc khỏi Sprint. Công việc vẫn còn trên bảng.')
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['sprints', task?.projectId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard', task?.projectId] }),
+      ])
+    },
+    onError: (err) => setErrorMsg(err.message),
+  })
+  const busy = deletion.isPending || removal.isPending || updateMutation.isPending || updateMutation.isSuccess
   if (!isOpen || !task) return null
+  const memberships = sprints.data?.filter((sprint) => sprint.tasks.some((item) => item.taskId === task.id)) ?? []
 
   const taskKey = getTaskKey(task.id)
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
+    if (busy || isViewer) return
     if (!title.trim()) {
       setErrorMsg('Vui lòng nhập tiêu đề công việc')
       return
@@ -168,7 +198,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={busy ? undefined : onClose}>
       <div
         className="modal-container task-detail-modal"
         onClick={(e) => e.stopPropagation()}
@@ -189,6 +219,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
             className="modal-close-btn"
             onClick={onClose}
             aria-label="Đóng"
+            disabled={busy}
           >
             <CloseIcon />
           </button>
@@ -214,7 +245,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
                 className="pmai-input"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                disabled={isViewer || updateMutation.isPending}
+                disabled={isViewer || busy}
                 required
               />
             </div>
@@ -228,7 +259,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
                 rows={4}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                disabled={isViewer || updateMutation.isPending}
+                disabled={isViewer || busy}
                 placeholder="Nhập chi tiết các yêu cầu, checklist hoặc tài liệu đính kèm..."
               />
             </div>
@@ -242,7 +273,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
                   className="pmai-select"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as TaskStatus)}
-                  disabled={isViewer || updateMutation.isPending}
+                  disabled={isViewer || busy}
                 >
                   <option value="Todo">To Do (Chưa thực hiện)</option>
                   <option value="InProgress">In Progress (Đang thực hiện)</option>
@@ -258,7 +289,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
                     className="pmai-select"
                     value={priority}
                     onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                    disabled={isViewer || updateMutation.isPending}
+                    disabled={isViewer || busy}
                   >
                     <option value="Low">Thấp (Low)</option>
                     <option value="Medium">Trung bình (Medium)</option>
@@ -282,7 +313,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
                   className="pmai-select"
                   value={assigneeId}
                   onChange={(e) => setAssigneeId(e.target.value)}
-                  disabled={isViewer || updateMutation.isPending}
+                  disabled={isViewer || busy}
                 >
                   <option value="">(Chưa phân công)</option>
                   {members.map((m) => (
@@ -301,12 +332,35 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
                   className="pmai-input"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  disabled={isViewer || updateMutation.isPending}
+                  disabled={isViewer || busy}
                 />
               </div>
             </div>
 
             {/* Phần đánh giá Rủi ro AI (PMS-158) */}
+            {canManage && (
+              <section aria-label="Sprint của công việc">
+                <h3>Sprint của công việc</h3>
+                {sprints.isError ? <p role="alert">Không tải được danh sách Sprint. <button type="button" onClick={() => void sprints.refetch()}>Thử lại</button></p>
+                  : sprints.isPending ? <p>Đang tải Sprint…</p>
+                  : memberships.length ? <ul>{memberships.map((sprint) => (
+                    <li key={sprint.id}>
+                      {sprint.name}{' '}
+                      {sprint.status === 'Completed' ? '(đã hoàn tất)' : (
+                        <button type="button" disabled={busy || !canDetachTask}
+                          onClick={() => {
+                            if (window.confirm(`Gỡ “${task.title}” khỏi Sprint “${sprint.name}”? Công việc vẫn còn trong dự án.`)) {
+                              setErrorMsg(null)
+                              setSuccessMsg(null)
+                              removal.mutate({ sprintId: sprint.id, taskId: task.id })
+                            }
+                          }}>Gỡ khỏi Sprint</button>
+                      )}
+                    </li>
+                  ))}</ul> : <p>Công việc chưa thuộc Sprint nào.</p>}
+                {!canDetachTask && memberships.some((sprint) => sprint.status !== 'Completed') && <p>API gỡ công việc khỏi Sprint chưa sẵn sàng.</p>}
+              </section>
+            )}
             <div className="form-group">
               <label>Đánh giá rủi ro từ mô hình AI</label>
               {renderRiskSection()}
@@ -315,11 +369,22 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
 
           {/* Modal Footer */}
           <div className="modal-footer">
+            {canManage && (
+              <button type="button" className="pmai-btn pmai-btn-subtle" disabled={busy}
+                onClick={() => {
+                  if (window.confirm(`Xóa công việc “${task.title}” khỏi dự án?`)) {
+                    setErrorMsg(null)
+                    deletion.mutate(task)
+                  }
+                }}>
+                {deletion.isPending ? 'Đang xóa…' : 'Xóa công việc'}
+              </button>
+            )}
             <button
               type="button"
               className="pmai-btn pmai-btn-subtle"
               onClick={onClose}
-              disabled={updateMutation.isPending}
+              disabled={busy}
             >
               Hủy
             </button>
@@ -327,7 +392,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
               <button
                 type="submit"
                 className="pmai-btn pmai-btn-primary"
-                disabled={updateMutation.isPending}
+                disabled={busy}
               >
                 {updateMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
               </button>

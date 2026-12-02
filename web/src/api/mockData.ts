@@ -421,6 +421,17 @@ export const mockService = {
     return newTask
   },
 
+  deleteTask(taskId: string): void {
+    const db = loadDB()
+    const task = db.tasks.find((item) => item.id === taskId)
+    if (!task) throw new ApiError(404, 'Không tìm thấy công việc.')
+    const role = db.projects.find((project) => project.id === task.projectId)?.myRole
+    if (role !== 'Owner' && role !== 'Admin') throw new ApiError(403, 'Bạn không có quyền xóa công việc.')
+    db.tasks = db.tasks.filter((item) => item.id !== taskId)
+    delete db.risks[taskId]
+    saveDB(db)
+  },
+
   updateTaskStatus(taskId: string, status: TaskItem['status']): void {
     const db = loadDB()
     const task = db.tasks.find((t) => t.id === taskId)
