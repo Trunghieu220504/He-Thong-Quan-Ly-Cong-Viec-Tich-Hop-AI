@@ -1,0 +1,45 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using TaskManagement.Application.Abstractions;
+using TaskManagement.Contracts;
+using TaskManagement.Contracts.Events;
+using TaskManagement.Infrastructure.Outbox;
+using TaskManagement.Infrastructure.Persistence;
+
+namespace TaskManagement.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddTaskManagementInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Default")
+            ?? throw new InvalidOperationException("Thiếu ConnectionStrings:Default.");
+
+        services.AddDbContext<TaskManagementDbContext>(o => o.UseNpgsql(
+            connectionString,
+            npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", TaskManagementDbContext.Schema)));
+        services.AddScoped<ITaskModuleApi, TaskModuleApi>();
+        services.AddScoped<ITaskRepository, TaskRepository>();
+        services.AddScoped<ITaskManagementUnitOfWork>(sp => sp.GetRequiredService<TaskManagementDbContext>());
+        // Cần IStrictIntegrationEventBus (AddInProcessEventBus ở Host) để gửi tức thì sau khi lưu.
+        services.AddScoped<IIntegrationEventOutbox, EfIntegrationEventOutbox>();
+        AddOutboxProcessor(services, configuration);
+
+        return services;
+    }
+
+    /// <summary>
+    /// Bộ xử lý nền gửi lại các sự kiện outbox chưa gửi được. Sự kiện Task mới phải được đăng ký thêm vào
+    /// <see cref="OutboxEventRegistry"/> ở đây, nếu không dòng outbox của nó sẽ không gửi lại được.
+    /// </summary>
+    private static void AddOutboxProcessor(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<OutboxProcessorOptions>(configuration.GetSection(OutboxProcessorOptions.SectionName));
+        services.AddSingleton(new OutboxEventRegistry()
+            .Register<TaskAssignedIntegrationEvent>()
+            .Register<TaskStatusChangedIntegrationEvent>());
+        services.AddSingleton<OutboxProcessor>();
+        services.AddHostedService(sp => sp.GetRequiredService<OutboxProcessor>());
+    }
+}

@@ -1,0 +1,34 @@
+using Application.Abstractions.CQRS;
+using Projects.Contracts;
+using SharedKernel;
+using TaskManagement.Application.Abstractions;
+
+namespace TaskManagement.Application.Tasks.DeleteTask;
+
+public sealed class DeleteTaskCommandHandler(
+    ITaskRepository tasks,
+    ITaskManagementUnitOfWork unitOfWork,
+    IProjectsModuleApi projects)
+    : ICommandHandler<DeleteTaskCommand, Result>
+{
+    public async Task<Result> Handle(DeleteTaskCommand request, CancellationToken cancellationToken)
+    {
+        // Task không tồn tại hoặc đã xóa mềm đều được repository coi là không có.
+        var task = await tasks.GetByIdAsync(request.TaskId, cancellationToken);
+        if (task is null)
+            return Result.NotFound("Không tìm thấy công việc.");
+
+        var access = await ProjectAccess.RequireManagerAsync(
+            projects, task.ProjectId, request.ActorId,
+            "Chỉ Owner hoặc Admin của dự án mới được xóa công việc.", cancellationToken);
+        if (access.IsFailure)
+            return access;
+
+        var deleted = task.Delete(request.ActorId);
+        if (deleted.IsFailure)
+            return Result.ValidationFailure(deleted.Error!);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}
