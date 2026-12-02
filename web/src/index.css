@@ -1226,7 +1226,11 @@ body {
   flex-shrink: 0;
 }
 
+.board-sprint-summary { display: grid; gap: 4px; font-size: 0.85rem; }
+
+.task-meta-left-group { min-width: 0; flex-wrap: wrap; }
 .task-key-label {
+  overflow-wrap: anywhere;
   font-size: 0.76rem;
   font-weight: 500;
   color: var(--jira-text-muted);

@@ -1,3 +1,4 @@
+import { IS_MOCK } from '../api/client.ts'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { markAllNotificationsAsRead, markNotificationAsRead, pushMockNotification } from '../api/notifications.ts'
@@ -176,7 +177,7 @@ export function NotificationBell() {
             )}
           </div>
 
-          <div className="notification-dropdown-footer">
+          {IS_MOCK && <div className="notification-dropdown-footer">
             <button
               type="button"
               onClick={handleSimulateNewNotification}
@@ -185,7 +186,7 @@ export function NotificationBell() {
             >
               <span>⚡</span> Thử nhận thông báo mới (Test Toast)
             </button>
-          </div>
+          </div>}
         </div>
       )}
     </div>
