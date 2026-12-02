@@ -6,6 +6,7 @@ interface AuthState {
   tokens: AuthTokens | null
   user: UserSummary | null
   isAuthenticated: boolean
+  sessionVersion: number
   setAuth: (tokens: AuthTokens, user?: UserSummary | null) => void
   setUser: (user: UserSummary) => void
   logout: () => void
@@ -33,6 +34,7 @@ export const useAuthStore = create<AuthState>()(
       tokens: null,
       user: null,
       isAuthenticated: false,
+      sessionVersion: 0,
 
       setAuth: (tokens, user) => {
         let inferredUser = user
@@ -46,11 +48,12 @@ export const useAuthStore = create<AuthState>()(
             }
           }
         }
-        set({
+        set((state) => ({
           tokens,
           user: inferredUser ?? null,
           isAuthenticated: true,
-        })
+          sessionVersion: state.sessionVersion + 1,
+        }))
       },
 
       setUser: (user) => set({ user }),
