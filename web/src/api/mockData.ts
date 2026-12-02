@@ -124,7 +124,7 @@ function initMockData(): MockDB {
       projectId: 'e1d2c3b4-a5f6-4789-8012-3456789abcde',
       title: 'Docker hóa API + Web',
       description: 'Viết Dockerfile nhiều tầng (multi-stage build) và docker-compose.yml cho môi trường dev/staging.',
-      status: 'InReview' as TaskItem['status'],
+      status: 'InProgress',
       priority: 'High',
       assigneeId: 'u-user-03',
       assigneeName: 'Hoàng Xuân',
@@ -205,7 +205,7 @@ function initMockData(): MockDB {
     {
       id: 'notif-3',
       title: 'Cập nhật trạng thái công việc',
-      message: 'Hoàng Xuân đã chuyển task PMS-163 (Docker hóa API + Web) sang In Review',
+      message: 'Hoàng Xuân đã chuyển task PMS-163 (Docker hóa API + Web) sang In Progress',
       type: 'status_changed',
       isRead: false,
       createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
@@ -238,13 +238,20 @@ function loadDB(): MockDB {
     saveDB(data)
     return data
   }
+  let db: MockDB
   try {
-    return JSON.parse(raw) as MockDB
+    db = JSON.parse(raw) as MockDB
   } catch {
     const data = initMockData()
     saveDB(data)
     return data
   }
+  const reviewTasks = db.tasks.filter((task) => String(task.status) === 'InReview')
+  if (reviewTasks.length) {
+    for (const task of reviewTasks) task.status = 'InProgress'
+    saveDB(db)
+  }
+  return db
 }
 
 function saveDB(db: MockDB) {
