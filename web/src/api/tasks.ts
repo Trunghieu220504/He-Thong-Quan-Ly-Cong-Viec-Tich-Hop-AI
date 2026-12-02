@@ -63,6 +63,11 @@ export async function createTask(projectId: string, data: CreateTaskRequest): Pr
   })
 }
 
+export async function deleteTask(taskId: string): Promise<void> {
+  if (IS_MOCK) return mockService.deleteTask(taskId)
+  await apiClient<void>(`/api/tasks/${taskId}`, { method: 'DELETE' })
+}
+
 export async function updateTaskStatus(taskId: string, status: TaskStatus): Promise<void> {
   if (IS_MOCK) {
     mockService.updateTaskStatus(taskId, status)

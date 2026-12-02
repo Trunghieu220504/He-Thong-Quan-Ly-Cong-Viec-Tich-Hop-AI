@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient, type ApiError } from './client.ts'
 import { login } from './auth.ts'
 import { getProjects } from './projects.ts'
-import { createTask, getTasks, updateTask, updateTaskStatus } from './tasks.ts'
+import { createTask, deleteTask, getTasks, updateTask, updateTaskStatus } from './tasks.ts'
 import { getTaskRisk } from './risk.ts'
 import { useAuthStore } from '../stores/authStore.ts'
 
@@ -126,6 +126,17 @@ describe('API modules', () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(details)
     expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ status: 'InProgress' })
     expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ assigneeId: 'user-2' })
+  })
+
+  it('deletes only the selected task without a request body and accepts 204', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(undefined, 204))
+    vi.stubGlobal('fetch', fetchMock)
+    await deleteTask('task-1')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, request] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/api\/tasks\/task-1$/)
+    expect(request.method).toBe('DELETE')
+    expect(request.body).toBeUndefined()
   })
 
   it('returns no risk when the AI endpoint is unavailable', async () => {

@@ -640,6 +640,8 @@ export function ProjectBoardPage() {
 
       {/* PMS-158: Modal chi tiết & sửa task + mức rủi ro AI */}
       <TaskDetailModal
+        key={editingTask?.id}
+        canManage={project.myRole === 'Owner' || project.myRole === 'Admin'}
         isOpen={isDetailOpen}
         task={editingTask}
         members={project.members || []}
