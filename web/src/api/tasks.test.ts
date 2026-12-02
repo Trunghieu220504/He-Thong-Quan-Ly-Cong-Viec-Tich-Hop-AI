@@ -25,6 +25,20 @@ it('does not patch unchanged status or assignee', async () => {
   await updateTask('id', { status: 'Todo', assigneeId: 'user-1' })
   expect(client).toHaveBeenCalledTimes(2)
 })
+
+it('preserves the other five PUT fields when only the title changes', async () => {
+  const current = {
+    title: 'Before', description: 'Existing notes', priority: 'High',
+    dueDate: '2026-12-15T00:00:00Z', estimatedHours: 0, progressPercent: 0,
+  }
+  client.mockReset()
+  client.mockResolvedValueOnce(current).mockResolvedValueOnce(undefined)
+  await updateTask('id', { title: 'After' })
+  expect(client.mock.calls.map(([url, options]) => [url, options?.method ?? 'GET'])).toEqual([
+    ['/api/tasks/id', 'GET'], ['/api/tasks/id', 'PUT'],
+  ])
+  expect(JSON.parse(client.mock.calls[1][1]!.body as string)).toEqual({ ...current, title: 'After' })
+})
 it('patches changed status and assignee', async () => {
   await updateTask('id', { status: 'InProgress', assigneeId: 'user-2' })
   expect(client).toHaveBeenNthCalledWith(3, '/api/tasks/id/status', { method: 'PATCH', body: '{"status":"InProgress"}' })
