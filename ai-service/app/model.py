@@ -51,10 +51,13 @@ class RiskModel:
         self._ge_medium = payload["models"]["ge_medium"]
         self._ge_high = payload["models"]["ge_high"]
 
-    def predict_many(self, rows: list[list[float]]) -> list[Prediction]:
+    def _cumulative_probabilities(self, rows: list[list[float]]) -> tuple[np.ndarray, np.ndarray]:
         x = np.asarray(rows, dtype=float)
         p_medium = self._ge_medium.predict_proba(x)[:, 1]
-        p_high = np.minimum(self._ge_high.predict_proba(x)[:, 1], p_medium)
+        return p_medium, np.minimum(self._ge_high.predict_proba(x)[:, 1], p_medium)
+
+    def predict_many(self, rows: list[list[float]]) -> list[Prediction]:
+        p_medium, p_high = self._cumulative_probabilities(rows)
 
         results = []
         for medium, high in zip(p_medium, p_high):
@@ -70,6 +73,30 @@ class RiskModel:
         progress_percent: float | None,
     ) -> Prediction:
         return self.predict_many([build_features(estimated_hours, days_until_due, progress_percent)])[0]
+
+
+    def top_factors(
+        self, estimated_hours: float | None, days_until_due: int | None, progress_percent: float | None
+    ) -> list[dict]:
+        """Compare expected ordinal risk against one reference value at a time."""
+        values = [estimated_hours, days_until_due, progress_percent]
+        references = [8.0, 7, 50.0]
+        indexes = [i for i, value in enumerate(values) if value is not None and value != references[i]]
+        if not indexes:
+            return []
+        rows = [build_features(*values)]
+        for i in indexes:
+            counterfactual = values.copy()
+            counterfactual[i] = references[i]
+            rows.append(build_features(*counterfactual))
+        medium, high = self._cumulative_probabilities(rows)
+        scores = (medium + high) / 2
+        factors = [
+            {"feature": FEATURE_NAMES[i], "impact": round(float(scores[0] - score), 4)}
+            for i, score in zip(indexes, scores[1:])
+        ]
+        return sorted((factor for factor in factors if factor["impact"]),
+                      key=lambda factor: (-abs(factor["impact"]), factor["feature"]))
 
 
 class ModelStore:

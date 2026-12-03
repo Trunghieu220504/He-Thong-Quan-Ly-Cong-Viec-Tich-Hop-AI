@@ -88,6 +88,8 @@ Nhãn lấy theo sự kiện Done gần nhất của task hiện đã hoàn thà
 
 Script yêu cầu tối thiểu 20 mẫu mỗi lớp, chia holdout 25% có phân tầng, seed 42 và in báo cáo JSON cho cả hai mô hình trên cùng holdout. Khi thiếu mẫu hoặc accuracy/recall high giảm, script thoát mã 2 và không xuất ứng viên. Hai số mô phỏng ở bảng không dùng làm chuẩn so sánh trực tiếp với số đo PostgreSQL. Kiểm tra báo cáo trước khi chọn ứng viên đã xuất bằng MODEL_PATH. Build Docker mặc định huấn luyện baseline mà không cần DB hoặc CSV riêng.
 
-## Metadata (PMS-189)
+## Metadata và yếu tố ảnh hưởng (PMS-189, PMS-190)
 
 GET /model-info trả model_version, trained_at_utc, data_source và metrics của model đang nạp. Khi chưa nạp được model, endpoint trả 503. GET /health/ready giữ nguyên model_loaded. Bộ pytest trong CI vẫn chạy cổng accuracy và tính đơn điệu.
+
+POST /predict-delay giữ các trường hiện có và thêm top_factors. API RiskAI .NET chuyển tiếp thành topFactors. Mỗi phần tử có feature và impact, là chênh lệch điểm rủi ro kỳ vọng so với khi thay riêng biến đó bằng mốc tham chiếu (8 giờ, 7 ngày hoặc 50% tiến độ). Tính lại các biến dẫn xuất, bỏ qua biến thiếu và tác động bằng 0, sắp theo độ lớn tác động. Số dương đẩy dự đoán theo hướng rủi ro cao hơn và số âm theo hướng thấp hơn. Đây là giải thích cục bộ của mô hình theo mốc tham chiếu.

@@ -52,4 +52,5 @@ def predict_delay(request: PredictDelayRequest) -> PredictDelayResponse:
         risk=prediction.risk,
         probability=prediction.probability,
         model_version=model.version,
+        top_factors=model.top_factors(request.estimated_hours, request.days_until_due, request.progress_percent),
     )

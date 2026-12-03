@@ -28,7 +28,7 @@ public sealed class GetProjectRisksQueryHandler(IProjectsModuleApi projects, ITa
                     var task = rows[index];
                     var prediction = await ai.PredictAsync(new(task.Id, task.EstimatedHours,
                         GetTaskRiskQueryHandler.DaysUntilDue(task.DueDate, now), task.ProgressPercent), token);
-                    results[index] = new(task.Id, prediction.Risk, GetTaskRiskQueryHandler.Source);
+                    results[index] = new(task.Id, prediction.Risk, GetTaskRiskQueryHandler.Source, prediction.TopFactors);
                 });
             return Result<ProjectRisksDto>.Success(new(request.ProjectId, results));
         }
