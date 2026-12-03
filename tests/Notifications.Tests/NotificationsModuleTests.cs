@@ -238,5 +238,12 @@ public sealed class NotificationsModuleTests
             SentCount++;
             return Task.CompletedTask;
         }
+
+        public Task SendTaskDueSoonEmailAsync(
+            Guid recipientUserId, string taskTitle, DateTime dueDateUtc, CancellationToken ct = default)
+        {
+            SentCount++;
+            return Task.CompletedTask;
+        }
     }
 }

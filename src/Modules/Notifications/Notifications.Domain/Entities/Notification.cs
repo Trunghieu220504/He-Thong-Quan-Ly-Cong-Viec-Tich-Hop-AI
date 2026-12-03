@@ -4,6 +4,7 @@ public static class NotificationTypes
 {
     public const string TaskAssigned = "TaskAssigned";
     public const string TaskStatusChanged = "TaskStatusChanged";
+    public const string TaskDueSoon = "TaskDueSoon";
 }
 
 public sealed class Notification

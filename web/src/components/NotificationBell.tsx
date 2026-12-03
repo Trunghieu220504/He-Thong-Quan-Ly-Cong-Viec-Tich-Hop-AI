@@ -23,6 +23,13 @@ function formatTimeAgo(isoString: string): string {
 }
 
 function NotificationTypeIcon({ type }: { type: NotificationItem['type'] }) {
+  if (type === 'task_due_soon') {
+    return (
+      <span className="notif-type-icon info" title="Công việc sắp đến hạn">
+        ⏰
+      </span>
+    )
+  }
   if (type === 'risk_alert') {
     return (
       <span className="notif-type-icon risk" title="Cảnh báo AI">

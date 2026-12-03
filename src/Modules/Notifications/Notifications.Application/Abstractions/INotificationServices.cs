@@ -27,4 +27,7 @@ public interface INotificationEmailSender
         Guid projectId,
         Guid taskId,
         CancellationToken ct = default);
+
+    Task SendTaskDueSoonEmailAsync(
+        Guid recipientUserId, string taskTitle, DateTime dueDateUtc, CancellationToken ct = default);
 }

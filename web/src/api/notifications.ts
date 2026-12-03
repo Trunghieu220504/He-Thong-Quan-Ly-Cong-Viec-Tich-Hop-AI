@@ -5,6 +5,7 @@ import { mockService } from './mockData.ts'
 const notificationTypes: Record<string, NotificationType> = {
   TaskAssigned: 'task_assigned',
   TaskStatusChanged: 'status_changed',
+  TaskDueSoon: 'task_due_soon',
   task_assigned: 'task_assigned',
   status_changed: 'status_changed',
   risk_alert: 'risk_alert',
