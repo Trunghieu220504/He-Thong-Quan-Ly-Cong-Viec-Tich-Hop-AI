@@ -26,13 +26,17 @@ public static class DependencyInjection
         // Cần IStrictIntegrationEventBus (AddInProcessEventBus ở Host) để gửi tức thì sau khi lưu.
         services.AddScoped<IIntegrationEventOutbox, EfIntegrationEventOutbox>();
         AddOutboxProcessor(services, configuration);
+        return services;
+    }
+
+    public static IServiceCollection AddTaskDeadlineScanner(this IServiceCollection services, IConfiguration configuration)
+    {
         services.AddOptions<TaskDeadlineScanOptions>()
             .Bind(configuration.GetSection(TaskDeadlineScanOptions.SectionName))
             .Validate(options => options.Interval > TimeSpan.Zero && options.Interval.TotalMilliseconds <= uint.MaxValue - 1,
                 "TaskDeadlineScan:Interval must be between zero (exclusive) and the timer maximum.")
             .ValidateOnStart();
         services.AddHostedService<TaskDeadlineScanner>();
-
         return services;
     }
 

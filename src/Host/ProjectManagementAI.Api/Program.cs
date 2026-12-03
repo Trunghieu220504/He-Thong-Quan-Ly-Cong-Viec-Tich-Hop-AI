@@ -58,6 +58,7 @@ builder.Services.AddIdentityInfrastructure(builder.Configuration);
 builder.Services.AddProjectsInfrastructure(builder.Configuration);
 // Đăng ký ITaskModuleApi thật trước để các TryAdd dự phòng của Sprints/RiskAI bị bỏ qua (không để hai bản cùng tồn tại).
 builder.Services.AddTaskManagementInfrastructure(builder.Configuration);
+builder.Services.AddTaskDeadlineScanner(builder.Configuration);
 builder.Services.AddSprintsInfrastructure(builder.Configuration);
 
 // ---- RiskAI: HttpClient gọi ai-service (AiService:BaseUrl, mặc định http://localhost:8000) ----
