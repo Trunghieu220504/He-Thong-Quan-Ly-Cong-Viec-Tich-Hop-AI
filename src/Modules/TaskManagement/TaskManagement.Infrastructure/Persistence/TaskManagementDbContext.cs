@@ -14,6 +14,9 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
 
     public DbSet<ProjectTask> Tasks => Set<ProjectTask>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    internal DbSet<TaskDeadlineReminder> DeadlineReminders => Set<TaskDeadlineReminder>();
+
+    internal const string DeadlineReminderKey = "PK_task_deadline_reminders";
 
     /// <summary>Đổi lỗi đồng thời của EF thành <see cref="TaskConcurrencyException"/> để Application không phụ thuộc EF.</summary>
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -33,5 +36,10 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TaskManagementDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
+        modelBuilder.Entity<TaskDeadlineReminder>(reminder =>
+        {
+            reminder.ToTable("task_deadline_reminders");
+            reminder.HasKey(r => new { r.TaskId, r.ReminderDate }).HasName(DeadlineReminderKey);
+        });
     }
 }

@@ -87,6 +87,9 @@ public sealed class SprintOverviewTests
 
     private sealed class TaskApi : ITaskModuleApi
     {
+        public Task<int> QueueDueSoonRemindersAsync(DateTime utcNow, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public IReadOnlyCollection<Guid>? RequestedIds { get; private set; }
         public CancellationToken Token { get; private set; }
 

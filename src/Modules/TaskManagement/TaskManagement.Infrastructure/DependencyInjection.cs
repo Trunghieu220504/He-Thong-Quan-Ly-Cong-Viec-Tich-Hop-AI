@@ -6,6 +6,7 @@ using TaskManagement.Contracts;
 using TaskManagement.Contracts.Events;
 using TaskManagement.Infrastructure.Outbox;
 using TaskManagement.Infrastructure.Persistence;
+using TaskManagement.Infrastructure.Reminders;
 
 namespace TaskManagement.Infrastructure;
 
@@ -25,6 +26,12 @@ public static class DependencyInjection
         // Cần IStrictIntegrationEventBus (AddInProcessEventBus ở Host) để gửi tức thì sau khi lưu.
         services.AddScoped<IIntegrationEventOutbox, EfIntegrationEventOutbox>();
         AddOutboxProcessor(services, configuration);
+        services.AddOptions<TaskDeadlineScanOptions>()
+            .Bind(configuration.GetSection(TaskDeadlineScanOptions.SectionName))
+            .Validate(options => options.Interval > TimeSpan.Zero && options.Interval.TotalMilliseconds <= uint.MaxValue - 1,
+                "TaskDeadlineScan:Interval must be between zero (exclusive) and the timer maximum.")
+            .ValidateOnStart();
+        services.AddHostedService<TaskDeadlineScanner>();
 
         return services;
     }
@@ -38,7 +45,8 @@ public static class DependencyInjection
         services.Configure<OutboxProcessorOptions>(configuration.GetSection(OutboxProcessorOptions.SectionName));
         services.AddSingleton(new OutboxEventRegistry()
             .Register<TaskAssignedIntegrationEvent>()
-            .Register<TaskStatusChangedIntegrationEvent>());
+            .Register<TaskStatusChangedIntegrationEvent>()
+            .Register<TaskDueSoonIntegrationEvent>());
         services.AddSingleton<OutboxProcessor>();
         services.AddHostedService(sp => sp.GetRequiredService<OutboxProcessor>());
     }

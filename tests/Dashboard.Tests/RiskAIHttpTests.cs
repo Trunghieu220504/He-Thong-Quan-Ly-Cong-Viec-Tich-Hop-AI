@@ -91,6 +91,9 @@ public class RiskAIHttpTests
     }
     private sealed class Contracts : IProjectsModuleApi, ITaskModuleApi, ISprintsModuleApi, IIdentityModuleApi, IRiskAiClient
     {
+        public Task<int> QueueDueSoonRemindersAsync(DateTime utcNow, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Guid ProjectId { get; } = Guid.NewGuid();
         public Guid UserId { get; } = Guid.NewGuid();
         public Guid TaskId { get; } = Guid.NewGuid();
