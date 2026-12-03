@@ -30,6 +30,10 @@ public class UpdateTaskTests
         public Task<string?> GetMemberRoleAsync(Guid id, Guid user, CancellationToken ct = default) => Task.FromResult(role);
         public Task<bool> ProjectExistsAsync(Guid id, CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> UserExistsAsync(Guid id, CancellationToken ct = default) => Task.FromResult(true);
+        public Task<IReadOnlyDictionary<Guid, UserSummary>> GetUserSummariesAsync(
+            IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public Task<UserSummary?> GetUserSummaryAsync(Guid id, CancellationToken ct = default) => Task.FromResult<UserSummary?>(null);
         public void Add(ProjectTask task) => throw new NotSupportedException();
         public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(Guid projectId, ProjectTaskStatus? status, int page, int pageSize, CancellationToken ct = default) => throw new NotSupportedException();

@@ -208,6 +208,10 @@ public sealed class NotificationsModuleTests
         public Task<bool> UserExistsAsync(Guid userId, CancellationToken ct = default)
             => Task.FromResult(true);
 
+        public Task<IReadOnlyDictionary<Guid, UserSummary>> GetUserSummariesAsync(
+            IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public Task<UserSummary?> GetUserSummaryAsync(Guid userId, CancellationToken ct = default)
             => Task.FromResult<UserSummary?>(new UserSummary(userId, "user@pmai.local", "Nguyễn Văn A"));
     }

@@ -156,6 +156,10 @@ internal sealed class FakeProjectsApi : IProjectsModuleApi
 internal sealed class FakeIdentityApi : IIdentityModuleApi
 {
     public Task<bool> UserExistsAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public Task<IReadOnlyDictionary<Guid, UserSummary>> GetUserSummariesAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
     public Task<UserSummary?> GetUserSummaryAsync(Guid userId, CancellationToken cancellationToken = default) =>
         Task.FromResult<UserSummary?>(new UserSummary(userId, "member@example.test", "Member"));
 }

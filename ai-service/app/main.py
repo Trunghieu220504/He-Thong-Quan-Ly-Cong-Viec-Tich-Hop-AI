@@ -25,6 +25,21 @@ def health_ready():
     return {"status": "ready", "model_loaded": True}
 
 
+@app.get("/model-info")
+def model_info():
+    model = store.get()
+    if model is None:
+        raise HTTPException(status_code=503, detail="Mô hình chưa được nạp.")
+    return {
+        "model_version": model.version,
+        "trained_at_utc": model.trained_at_utc,
+        "data_source": model.data_source,
+        "metrics": {name: value for name, value in model.metrics.items()
+                    if name in {"accuracy", "recall_low", "recall_medium", "recall_high",
+                                "baseline_accuracy", "baseline_recall_high", "train_rows", "test_rows"}},
+    }
+
+
 @app.post("/predict-delay", response_model=PredictDelayResponse)
 def predict_delay(request: PredictDelayRequest) -> PredictDelayResponse:
     """Dự đoán rủi ro trễ hạn của một task. Chỉ đọc đặc trưng gửi lên, không sửa dữ liệu task."""
@@ -37,4 +52,5 @@ def predict_delay(request: PredictDelayRequest) -> PredictDelayResponse:
         risk=prediction.risk,
         probability=prediction.probability,
         model_version=model.version,
+        top_factors=model.top_factors(request.estimated_hours, request.days_until_due, request.progress_percent),
     )

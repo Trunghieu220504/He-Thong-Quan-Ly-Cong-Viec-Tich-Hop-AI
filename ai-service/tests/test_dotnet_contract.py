@@ -35,10 +35,14 @@ def test_response_keeps_risk_and_only_adds_fields():
               "days_until_due": 4, "progress_percent": 40},
     ).json()
 
-    assert set(body) == {"risk", "probability", "model_version"}
+    assert set(body) == {"risk", "probability", "model_version", "top_factors"}
     assert body["risk"] in {"low", "medium", "high"}
     assert isinstance(body["probability"], float) and 0 <= body["probability"] <= 1
     assert isinstance(body["model_version"], str) and body["model_version"]
+    assert body["top_factors"]
+    assert all(f["feature"] in {"estimated_hours", "days_until_due", "progress_percent"}
+               and -1 <= f["impact"] <= 1 for f in body["top_factors"])
+    assert body["top_factors"] == sorted(body["top_factors"], key=lambda f: (-abs(f["impact"]), f["feature"]))
 
 
 def test_days_until_due_must_be_integer():

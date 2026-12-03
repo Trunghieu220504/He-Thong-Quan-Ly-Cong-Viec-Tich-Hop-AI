@@ -42,7 +42,7 @@ internal sealed class HttpRiskAiClient(HttpClient http, ILogger<HttpRiskAiClient
                 throw new RiskAiUnavailableException("AI service trả mức rủi ro không hợp lệ.");
             }
 
-            return new RiskAiResult(request.TaskId, risk);
+            return new RiskAiResult(request.TaskId, risk, body?.TopFactors);
         }
         catch (HttpRequestException ex)
         {
@@ -62,5 +62,5 @@ internal sealed class HttpRiskAiClient(HttpClient http, ILogger<HttpRiskAiClient
         }
     }
 
-    private sealed record PredictDelayResponse(string? Risk);
+    private sealed record PredictDelayResponse(string? Risk, IReadOnlyList<RiskFactor>? TopFactors);
 }
