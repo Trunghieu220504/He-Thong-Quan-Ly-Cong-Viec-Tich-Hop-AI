@@ -22,3 +22,13 @@ Still required before full Week5 acceptance:
 After the dependency PRs land, update the integration branch from develop, reconcile actual endpoint contracts, run Week5 smoke with AI on/off, and change CI's default `SMOKE_MODE` from Baseline to Week5. Require successful Notifications migration validation and retained smoke transcripts, then attach that Actions run to the review. Do not replace missing modules with mocks to obtain an acceptance pass.
 
 The Week5 script verifies edited fields again through GET, Viewer dashboard access, outsider denial, unknown-project handling, notification ownership/unread state, sprint burndown, UTC persistence and AI availability. Failure at the Task v2 prerequisite is explicit instead of a PowerShell missing-property exception.
+
+## PMS-192 Dashboard và rủi ro theo dự án
+
+Docker CI chạy smoke mặc định Baseline với AI bật rồi tắt. Trong cả hai lần, Dashboard dùng PostgreSQL thật và kiểm tra member, Viewer, người ngoài dự án, project không tồn tại, yêu cầu không JWT và số liệu task đã tạo. Rủi ro theo dự án kiểm tra kết quả của đúng task khi AI bật và HTTP 503 khi AI tắt.
+
+```powershell
+./tests/smoke/smoke-test.ps1 -Mode Baseline -AiState Available
+docker compose stop ai-service
+./tests/smoke/smoke-test.ps1 -Mode Baseline -AiState Unavailable
+```

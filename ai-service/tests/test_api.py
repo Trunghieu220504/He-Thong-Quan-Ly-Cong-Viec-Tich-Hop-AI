@@ -64,3 +64,15 @@ def test_scikit_learn_is_installed():
     import sklearn
 
     assert sklearn.__version__
+
+
+
+def test_model_info_reports_consistent_metadata():
+    response = client.get("/model-info")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data_source"] == "simulated"
+    assert body["model_version"] == MODEL_VERSION
+    assert body["trained_at_utc"]
+    assert {"accuracy", "recall_high"} <= body["metrics"].keys()
+    assert client.get("/model-info").json() == body

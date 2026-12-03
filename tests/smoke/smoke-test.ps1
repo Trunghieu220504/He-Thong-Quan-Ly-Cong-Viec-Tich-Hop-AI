@@ -84,6 +84,17 @@ try {
     $riskStatus = if ($AiState -eq 'Available') { 200 } else { 503 }
     $risk = Check "risk AI $AiState" GET "/api/tasks/$($task.id)/risk" $a.token $null $riskStatus
     if ($AiState -eq 'Available' -and $risk.risk -notin @('low','medium','high')) { throw 'Invalid risk label' }
+    $risksPath = "/api/projects/$id/risks"
+    Check 'project risks without JWT' GET $risksPath $null $null 401 | Out-Null
+    Check 'project risks outside project' GET $risksPath $outside.token $null 403 | Out-Null
+    Check 'project risks unknown project' GET "/api/projects/$([guid]::NewGuid())/risks" $b.token $null 404 | Out-Null
+    $risks = Check "member project risks, AI $AiState" GET $risksPath $b.token $null $riskStatus
+    if ($AiState -eq 'Available') {
+        $items = @($risks.items)
+        if ($risks.projectId -ne $id -or $items.Count -ne 1 -or $items[0].taskId -ne $task.id -or $items[0].risk -ne $risk.risk) {
+            throw 'Project risks do not match the task and its single-task prediction'
+        }
+    }
     $start = [DateTime]::UtcNow.Date.ToString('yyyy-MM-ddTHH:mm:ssZ')
     $end = [DateTime]::UtcNow.Date.AddDays(7).ToString('yyyy-MM-ddTHH:mm:ssZ')
     $sprint = Check 'create sprint' POST "/api/projects/$id/sprints" $a.token @{ name='Smoke sprint'; goal='Verify integration'; startDate=$start; endDate=$end } 201
@@ -93,16 +104,16 @@ try {
     $burndown = Check 'burndown' GET "/api/sprints/$($sprint.id)/burndown" $a.token $null 200
     if ($burndown.totalTasks -ne 1 -or $burndown.completedTasks -ne 1 -or $burndown.remainingTasks -ne 0) { throw 'Expected burndown 1/1/0' }
     Check 'complete sprint' POST "/api/sprints/$($sprint.id)/complete" $a.token $null 200 | Out-Null
+    Check 'dashboard without JWT' GET "/api/projects/$id/dashboard" $null $null 401 | Out-Null
+    Check 'dashboard outside project' GET "/api/projects/$id/dashboard" $outside.token $null 403 | Out-Null
+    Check 'dashboard unknown project' GET "/api/projects/$([guid]::NewGuid())/dashboard" $a.token $null 404 | Out-Null
+    $viewerDashboard = Check 'viewer dashboard access' GET "/api/projects/$id/dashboard" $c.token $null 200
+    if ($viewerDashboard.projectId -ne $id -or $viewerDashboard.tasks.total -ne 1 -or $viewerDashboard.tasks.done -ne 1) { throw 'Viewer dashboard mismatch' }
+    $dashboard = Check 'member dashboard' GET "/api/projects/$id/dashboard" $b.token $null 200
+    if ($dashboard.tasks.total -ne 1 -or $dashboard.tasks.done -ne 1 -or $dashboard.tasks.todo -ne 0 -or $dashboard.tasks.inProgress -ne 0 -or $dashboard.tasks.overdue -ne 0 -or $dashboard.tasks.completionPercent -ne 100) { throw 'Dashboard totals mismatch' }
+    $assignee = @($dashboard.byAssignee | Where-Object { $_.assigneeId -eq $b.id })
+    if ($assignee.Count -ne 1 -or $assignee[0].total -ne 1 -or $assignee[0].done -ne 1 -or $assignee[0].displayName -ne 'member') { throw 'Dashboard assignee totals mismatch' }
     if ($Mode -eq 'Week5') {
-        Check 'dashboard without JWT' GET "/api/projects/$id/dashboard" $null $null 401 | Out-Null
-        Check 'dashboard outside project' GET "/api/projects/$id/dashboard" $outside.token $null 403 | Out-Null
-        Check 'dashboard unknown project' GET "/api/projects/$([guid]::NewGuid())/dashboard" $a.token $null 404 | Out-Null
-        $viewerDashboard = Check 'viewer dashboard access' GET "/api/projects/$id/dashboard" $c.token $null 200
-        if ($viewerDashboard.projectId -ne $id -or $viewerDashboard.tasks.total -ne 1 -or $viewerDashboard.tasks.done -ne 1) { throw 'Viewer dashboard mismatch' }
-        $dashboard = Check 'dashboard' GET "/api/projects/$id/dashboard" $a.token $null 200
-        if ($dashboard.tasks.total -ne 1 -or $dashboard.tasks.done -ne 1 -or $dashboard.tasks.todo -ne 0 -or $dashboard.tasks.inProgress -ne 0 -or $dashboard.tasks.overdue -ne 0 -or $dashboard.tasks.completionPercent -ne 100) { throw 'Dashboard totals mismatch' }
-        $assignee = @($dashboard.byAssignee | Where-Object { $_.assigneeId -eq $b.id })
-        if ($assignee.Count -ne 1 -or $assignee[0].total -ne 1 -or $assignee[0].done -ne 1) { throw 'Dashboard assignee totals mismatch' }
         $completed = Check 'read completed task' GET "/api/tasks/$($task.id)" $a.token $null 200
         if ($completed.progressPercent -ne 100) { throw 'Done must set progressPercent to 100' }
     }

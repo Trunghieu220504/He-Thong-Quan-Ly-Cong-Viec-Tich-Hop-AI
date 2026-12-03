@@ -63,21 +63,24 @@ public class DashboardHttpTests
             var response = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var body = (await response.Content.ReadFromJsonAsync<ProjectDashboardDto>())!;
-            Assert.Equal(50, body.Tasks.CompletionPercent);
+            Assert.Equal(33.33, body.Tasks.CompletionPercent);
             Assert.Equal(1, body.Tasks.Overdue);
             Assert.Equal("Chưa giao", body.ByAssignee.Single(x => x.AssigneeId is null).DisplayName);
-            Assert.Equal("Tester", body.ByAssignee.Single(x => x.AssigneeId is not null).DisplayName);
+            Assert.Equal("Tester", body.ByAssignee.Single(x => x.AssigneeId == data.UserId).DisplayName);
             Assert.Equal(1, body.ActiveSprint!.RemainingTasks);
         }
+        Assert.Equal(4, data.BatchReads);
         data.Empty = true;
         var empty = (await client.GetFromJsonAsync<ProjectDashboardDto>(path))!;
         Assert.Equal(0, empty.Tasks.CompletionPercent); Assert.Null(empty.ActiveSprint);
+        Assert.Equal(4, data.BatchReads);
         await app.StopAsync();
     }
     private sealed class Contracts : IProjectsModuleApi, ITaskModuleApi, ISprintsModuleApi, IIdentityModuleApi
     {
         public Guid ProjectId { get; } = Guid.NewGuid();
         public Guid UserId { get; } = Guid.NewGuid();
+        public Guid OtherAssigneeId { get; } = Guid.NewGuid();
         public Guid TaskId { get; } = Guid.NewGuid();
         public string Role { get; set; } = "Viewer";
         public int Reads { get; private set; }
@@ -87,11 +90,23 @@ public class DashboardHttpTests
         public Task<ProjectTaskStats> GetProjectStatsAsync(Guid id, DateTime now, CancellationToken ct = default)
         {
             Reads++;
-            return Task.FromResult(Empty ? new ProjectTaskStats(0,0,0,0,0,[]) : new(2,0,1,1,1,[new(null,1,0),new(UserId,1,1)]));
+            return Task.FromResult(Empty ? new ProjectTaskStats(0,0,0,0,0,[]) : new(3,1,1,1,1,[new(null,1,0),new(UserId,1,1),new(OtherAssigneeId,1,0)]));
         }
         public Task<ActiveSprintOverview?> GetActiveSprintOverviewAsync(Guid id, CancellationToken ct = default) =>
             Task.FromResult<ActiveSprintOverview?>(Empty ? null : new(Guid.NewGuid(), "Sprint", null, null, 2, 1, 1));
-        public Task<UserSummary?> GetUserSummaryAsync(Guid id, CancellationToken ct = default) => Task.FromResult<UserSummary?>(new(id,"test@example.invalid","Tester"));
+        public int BatchReads { get; private set; }
+        public Task<IReadOnlyDictionary<Guid, UserSummary>> GetUserSummariesAsync(
+            IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+        {
+            BatchReads++;
+            Assert.Equal(2, ids.Count);
+            Assert.Contains(UserId, ids);
+            Assert.Contains(OtherAssigneeId, ids);
+            return Task.FromResult<IReadOnlyDictionary<Guid, UserSummary>>(ids.ToDictionary(id => id,
+                id => new UserSummary(id, "test@example.invalid", "Tester")));
+        }
+
+        public Task<UserSummary?> GetUserSummaryAsync(Guid id, CancellationToken ct = default) => throw new NotSupportedException("Dashboard must use the batch lookup.");
         public Task<bool> UserExistsAsync(Guid id, CancellationToken ct = default) => Task.FromResult(true);
         public Task<TaskSummary?> GetTaskAsync(Guid id, CancellationToken ct = default) => Task.FromResult<TaskSummary?>(id == TaskId ? Row() : null);
         private TaskSummary Row() => new(TaskId,ProjectId,ProjectTaskStatus.InProgress,null,UserId,12.5,37);
