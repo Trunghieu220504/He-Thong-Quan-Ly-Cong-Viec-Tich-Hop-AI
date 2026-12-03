@@ -21,10 +21,6 @@ interface Props {
   onClose: () => void
 }
 
-function getTaskKey(taskId: string): string {
-  return taskId
-}
-
 export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClose }: Props) {
   const queryClient = useQueryClient()
 
@@ -91,7 +87,6 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
 
   if (!isOpen || !task) return null
 
-  const taskKey = getTaskKey(task.id)
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
@@ -180,7 +175,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, onClo
           <div className="task-detail-header-left">
             <span className="task-key-badge">
               <BookmarkIcon />
-              {taskKey}
+              {task.id}
             </span>
             <span className="task-detail-header-label">Chi tiết & Sửa công việc</span>
           </div>

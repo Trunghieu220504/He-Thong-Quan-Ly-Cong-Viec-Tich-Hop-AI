@@ -5,12 +5,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ProjectDashboardPage } from '../pages/ProjectDashboardPage.tsx'
+import { ProjectBoardPage } from '../pages/ProjectBoardPage.tsx'
 
 const { getProject, getProjects, getProjectDashboard } = vi.hoisted(() => ({
   getProject: vi.fn(), getProjects: vi.fn(), getProjectDashboard: vi.fn(),
 }))
 vi.mock('./projects.ts', () => ({ getProject, getProjects }))
 vi.mock('./dashboard.ts', () => ({ getProjectDashboard }))
+vi.mock('./tasks.ts', () => ({ getTasks: async () => [] }))
 
 let container: HTMLDivElement
 let root: Root
@@ -35,6 +37,7 @@ async function render(path: string) {
   await act(async () => root.render(createElement(QueryClientProvider, { client },
     createElement(MemoryRouter, { initialEntries: [path], future: { v7_startTransition: true, v7_relativeSplatPath: true } },
       createElement(Routes, null,
+        createElement(Route, { path: '/projects/:projectId', element: createElement(ProjectBoardPage) }),
         createElement(Route, { path: '/dashboard', element: createElement(ProjectDashboardPage) }),
         createElement(Route, { path: '/projects/:projectId/dashboard', element: createElement(ProjectDashboardPage) }),
       )))))
@@ -50,6 +53,18 @@ it('refreshes both the project and report when the refresh button is clicked', a
   await click('Làm mới')
   expect(getProject).toHaveBeenCalledTimes(2)
   expect(getProjectDashboard).toHaveBeenCalledTimes(2)
+})
+
+it('shows the server-wide totals and active sprint on a board with no visible tasks', async () => {
+  getProject.mockResolvedValue({ id: 'a', name: 'Dự án A', myRole: 'Viewer', members: [] })
+  getProjectDashboard.mockResolvedValue({
+    tasks: { total: 240, done: 60, completionPercent: 25 },
+    activeSprint: { name: 'Sprint tháng 12', totalTasks: 12, completedTasks: 4 },
+  })
+  await render('/projects/a')
+  expect(getProjectDashboard).toHaveBeenCalledWith('a')
+  expect(container.textContent).toContain('Sprint tháng 12 · 4/12 việc hoàn thành')
+  expect(container.textContent).toContain('60/240 việc hoàn thành (25%)')
 })
 
 it('navigates project picker pages and links to the selected report', async () => {

@@ -117,7 +117,7 @@ export function ProjectsPage() {
                       </span>
                       <div>
                         <h2 className="project-headline-text">{proj.name}</h2>
-                        <span className="project-key-label">PMS-{150 + idx}</span>
+                        <span className="project-key-label">{proj.id}</span>
                       </div>
                     </div>
                     <span className={`role-badge-tag role-${proj.myRole}`}>
@@ -132,7 +132,7 @@ export function ProjectsPage() {
                   <div className="project-card-footer-info">
                     <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <UsersGroupIcon style={{ width: '14px', height: '14px' }} />
-                      {proj.memberCount || 1} thành viên
+                      {proj.memberCount} thành viên
                     </span>
                     <span>
                       {new Date(proj.createdAt).toLocaleDateString('vi-VN')}

@@ -10,6 +10,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getProjectDashboard } from '../api/dashboard.ts'
 import { getProject } from '../api/projects.ts'
 import { getTasks, updateTaskStatus } from '../api/tasks.ts'
 import { CreateTaskModal } from '../components/CreateTaskModal.tsx'
@@ -119,6 +120,15 @@ export function ProjectBoardPage() {
     enabled: !!projectId,
   })
 
+  const dashboard = useQuery({
+    queryKey: ['dashboard', projectId],
+    queryFn: () => getProjectDashboard(projectId!),
+    enabled: !!projectId,
+    retry: false,
+    refetchInterval: 30000,
+  })
+  const sprint = dashboard.data?.activeSprint
+
   // Mở modal chi tiết & sửa task (PMS-158)
   const handleOpenEdit = (task: TaskItem) => {
     setEditingTask(task)
@@ -213,7 +223,7 @@ export function ProjectBoardPage() {
         const matchTitle = t.title.toLowerCase().includes(kw)
         const matchDesc = t.description?.toLowerCase().includes(kw) || false
         const matchAssignee = t.assigneeName?.toLowerCase().includes(kw) || false
-        if (!matchTitle && !matchDesc && !matchAssignee) return false
+        if (!matchTitle && !matchDesc && !matchAssignee && !t.id.toLowerCase().includes(kw)) return false
       }
 
       if (selectedAssigneeId) {
@@ -348,7 +358,7 @@ export function ProjectBoardPage() {
               type="button"
               onClick={() => setIsMembersOpen(true)}
               className="members-counter-btn"
-              title={`Thành viên: ${project.members?.length || 1} người`}
+              title={`Thành viên: ${project.members.length} người`}
             >
               <UsersGroupIcon />
             </button>
@@ -454,10 +464,17 @@ export function ProjectBoardPage() {
         </div>
 
         <div className="toolbar-right-controls">
-          <div className="sprint-status-tag">
-            <SprintIcon />
-            <span>Sprint 4 (Demo)</span>
-          </div>
+          {dashboard.isError ? (
+            <div role="alert">Không thể tải Sprint và tiến độ dự án. <button type="button" onClick={() => void dashboard.refetch()}>Thử lại</button></div>
+          ) : dashboard.data ? (
+            <div className="board-sprint-summary">
+              <div className="sprint-status-tag">
+                <SprintIcon />
+                <span>{sprint ? `Sprint đang chạy · ${sprint.name} · ${sprint.completedTasks}/${sprint.totalTasks} việc hoàn thành` : 'Chưa có Sprint đang chạy'}</span>
+              </div>
+              <span>Toàn dự án · {dashboard.data.tasks.done}/{dashboard.data.tasks.total} việc hoàn thành ({dashboard.data.tasks.completionPercent}%)</span>
+            </div>
+          ) : <span role="status">Đang tải Sprint và tiến độ dự án…</span>}
 
           {/* Nút thêm cột mới linh hoạt */}
           {activeTab === 'board' && !isViewer && (
@@ -609,7 +626,7 @@ export function ProjectBoardPage() {
                       </span>
                     </td>
                     <td style={{ padding: '10px 14px' }}>
-                      {t.assigneeName || 'Chưa gán'}
+                      {t.assigneeName || t.assigneeId || 'Chưa gán'}
                     </td>
                     <td style={{ padding: '10px 14px', color: 'var(--text-muted)' }}>
                       {t.dueDate ? new Date(t.dueDate).toLocaleDateString('vi-VN') : '—'}
