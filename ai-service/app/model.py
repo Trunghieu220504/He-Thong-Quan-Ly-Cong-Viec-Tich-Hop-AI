@@ -46,6 +46,8 @@ class RiskModel:
             raise ValueError("Danh sách đặc trưng trong file mô hình khác app/features.py; hãy train lại.")
         self.version: str = payload["model_version"]
         self.metrics: dict = payload.get("metrics", {})
+        self.trained_at_utc: str | None = payload.get("trained_at_utc")
+        self.data_source: str = self.metrics.get("data", "unknown")
         self._ge_medium = payload["models"]["ge_medium"]
         self._ge_high = payload["models"]["ge_high"]
 
