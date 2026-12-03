@@ -29,22 +29,30 @@ import {
 } from '../components/AppIcons.tsx'
 import { useAuthStore } from '../stores/authStore.ts'
 
-interface BoardColumnConfig {
-  id: string
-  title: string
-  isCollapsed?: boolean
-  isCustom?: boolean
-}
-
-const DEFAULT_COLUMNS: BoardColumnConfig[] = [
-  { id: 'Todo', title: 'To Do', isCollapsed: false },
-  { id: 'InProgress', title: 'In Progress', isCollapsed: false },
-  { id: 'InReview', title: 'In Review', isCollapsed: false },
-  { id: 'Done', title: 'Done', isCollapsed: false },
+const BOARD_COLUMNS: { id: TaskStatus; title: string }[] = [
+  { id: 'Todo', title: 'To Do' },
+  { id: 'InProgress', title: 'In Progress' },
+  { id: 'Done', title: 'Done' },
 ]
+
+function readCollapsedColumns(storageKey: string): TaskStatus[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
+    if (Array.isArray(saved)) {
+      return BOARD_COLUMNS.filter(({ id }) => saved.some((col) => col?.id === id && col.isCollapsed === true)).map(({ id }) => id)
+    }
+  } catch {
+    // Use the expanded board when browser storage is unavailable or invalid.
+  }
+  return []
+}
 
 export function ProjectBoardPage() {
   const { projectId } = useParams<{ projectId: string }>()
+  return projectId ? <ProjectBoard key={projectId} projectId={projectId} /> : null
+}
+
+function ProjectBoard({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
 
@@ -56,30 +64,13 @@ export function ProjectBoardPage() {
   const [activeTask, setActiveTask] = useState<TaskItem | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  // Cấu hình cột linh hoạt theo từng project
   const columnsStorageKey = `pmai_board_cols_${projectId}`
-  const [columns, setColumns] = useState<BoardColumnConfig[]>(() => {
-    try {
-      const raw = localStorage.getItem(columnsStorageKey)
-      if (raw) return JSON.parse(raw)
-    } catch {}
-    return DEFAULT_COLUMNS
-  })
-
-  // State thêm cột mới linh hoạt
-  const [isAddingColumn, setIsAddingColumn] = useState(false)
-  const [newColumnTitle, setNewColumnTitle] = useState('')
+  const [collapsed, setCollapsed] = useState(() => readCollapsedColumns(columnsStorageKey))
 
   // Bộ lọc linh hoạt: Từ khóa, Thành viên được chọn, Bộ lọc nhanh
   const [searchKeyword, setSearchKeyword] = useState('')
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string | null>(null)
   const [quickFilter, setQuickFilter] = useState<'all' | 'my' | 'high_priority' | 'high_risk'>('all')
-
-  useEffect(() => {
-    if (projectId) {
-      localStorage.setItem(columnsStorageKey, JSON.stringify(columns))
-    }
-  }, [columns, columnsStorageKey, projectId])
 
   // Lắng nghe sự kiện click nút Create ở top navbar
   useEffect(() => {
@@ -171,26 +162,14 @@ export function ProjectBoardPage() {
 
   const isViewer = project?.myRole === 'Viewer'
 
-  // Thu gọn hoặc mở rộng bất kỳ cột nào
-  const toggleColumnCollapse = (colId: string) => {
-    setColumns((prev) =>
-      prev.map((c) => (c.id === colId ? { ...c, isCollapsed: !c.isCollapsed } : c)),
-    )
-  }
-
-  // Thêm cột mới linh hoạt
-  const handleAddColumn = () => {
-    const trimmed = newColumnTitle.trim()
-    if (!trimmed) return
-    const newId = `col-${Date.now()}`
-    setColumns((prev) => [...prev, { id: newId, title: trimmed, isCollapsed: false, isCustom: true }])
-    setNewColumnTitle('')
-    setIsAddingColumn(false)
-  }
-
-  // Xóa cột tùy chỉnh
-  const handleDeleteColumn = (colId: string) => {
-    setColumns((prev) => prev.filter((c) => c.id !== colId))
+  function toggleColumnCollapse(id: TaskStatus) {
+    const next = collapsed.includes(id) ? collapsed.filter((status) => status !== id) : [...collapsed, id]
+    setCollapsed(next)
+    try {
+      localStorage.setItem(columnsStorageKey, JSON.stringify(next.map((status) => ({ id: status, isCollapsed: true }))))
+    } catch {
+      // Collapsing still works for this session when storage is full or blocked.
+    }
   }
 
   // Danh sách avatar thành viên được sinh ĐỘNG từ project.members
@@ -241,33 +220,6 @@ export function ProjectBoardPage() {
     })
   }, [tasks, searchKeyword, selectedAssigneeId, quickFilter, user?.id, user?.displayName])
 
-  // Phân chia task vào các cột linh hoạt
-  const columnTaskMap = useMemo(() => {
-    const map: Record<string, TaskItem[]> = {}
-    columns.forEach((c) => {
-      map[c.id] = []
-    })
-
-    filteredTasks.forEach((t) => {
-      if (t.status === 'Todo' && map.Todo) {
-        map.Todo.push(t)
-      } else if (t.status === 'Done' && map.Done) {
-        map.Done.push(t)
-      } else if (t.status === 'InProgress') {
-        if (map.InProgress) {
-          map.InProgress.push(t)
-        } else if (columns[0]) {
-          map[columns[0].id]?.push(t)
-        }
-      } else {
-        const firstCol = columns[0]?.id || 'Todo'
-        if (map[firstCol]) map[firstCol].push(t)
-      }
-    })
-
-    return map
-  }, [columns, filteredTasks])
-
   const handleDragStart = (event: DragStartEvent) => {
     if (isViewer) return
     const currentTask = tasks.find((t) => t.id === event.active.id)
@@ -284,24 +236,10 @@ export function ProjectBoardPage() {
     const task = tasks.find((t) => t.id === taskId)
     if (!task) return
 
-    let targetColId = String(over.id)
-    const overTask = tasks.find((t) => t.id === over.id)
-    if (overTask) {
-      targetColId = overTask.status
-    }
-
-    if (!['Todo', 'InProgress', 'Done'].includes(targetColId)) {
-      setErrorMessage('Cột demo chỉ lưu bố cục trên trình duyệt, chưa hỗ trợ chuyển công việc.')
-      return
-    }
-
-    let nextBackendStatus: TaskStatus = 'InProgress'
-    if (targetColId === 'Todo') nextBackendStatus = 'Todo'
-    else if (targetColId === 'Done') nextBackendStatus = 'Done'
-    else nextBackendStatus = 'InProgress'
-
-    if (nextBackendStatus !== task.status) {
-      statusMutation.mutate({ taskId, status: nextBackendStatus })
+    const target = tasks.find((item) => item.id === over.id)?.status ?? over.id
+    const column = BOARD_COLUMNS.find(({ id }) => id === target)
+    if (column && column.id !== task.status) {
+      statusMutation.mutate({ taskId, status: column.id })
     }
   }
 
@@ -476,40 +414,8 @@ export function ProjectBoardPage() {
             </div>
           ) : <span role="status">Đang tải Sprint và tiến độ dự án…</span>}
 
-          {/* Nút thêm cột mới linh hoạt */}
-          {activeTab === 'board' && !isViewer && (
-            <button
-              type="button"
-              onClick={() => setIsAddingColumn((prev) => !prev)}
-              className="add-column-toggle-btn"
-              title="Thêm cột Kanban tùy biến"
-            >
-              <PlusIcon />
-              <span>Thêm cột demo</span>
-            </button>
-          )}
         </div>
       </div>
-
-      {/* Form tạo thêm cột linh hoạt */}
-      {isAddingColumn && (
-        <div style={{ margin: '0 24px 14px 24px', padding: '12px', background: '#f4f5f7', borderRadius: '6px', display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <input
-            type="text"
-            placeholder="Nhập tên cột mới (VD: Testing, Đang Review...)"
-            value={newColumnTitle}
-            onChange={(e) => setNewColumnTitle(e.target.value)}
-            className="form-input"
-            style={{ maxWidth: '300px' }}
-          />
-          <button type="button" onClick={handleAddColumn} className="primary-accent-btn">
-            Tạo cột
-          </button>
-          <button type="button" onClick={() => setIsAddingColumn(false)} className="btn btn-secondary btn-sm">
-            Hủy
-          </button>
-        </div>
-      )}
 
       {errorMessage && (
         <div className="system-notice-alert error">
@@ -529,11 +435,6 @@ export function ProjectBoardPage() {
           Chỉ tải tối đa 100 công việc đầu tiên. Danh sách và bộ lọc có thể chưa bao gồm toàn bộ dự án. Xem Tổng quan để có số liệu đầy đủ.
         </div>
       )}
-      {activeTab === 'board' && (
-        <div className="system-notice-alert" role="status">
-          In Review và cột tùy chỉnh là demo, chỉ lưu bố cục trên trình duyệt và không nhận công việc.
-        </div>
-      )}
 
       {/* TAB 1: BẢNG KANBAN BOARD */}
       {activeTab === 'board' && (
@@ -543,34 +444,20 @@ export function ProjectBoardPage() {
           onDragEnd={handleDragEnd}
         >
           <div className="kanban-columns-container">
-            {columns.map((col) => {
-              const colTasks = columnTaskMap[col.id] || []
-              return (
-                <div key={col.id} style={{ position: 'relative' }}>
-                  <KanbanColumn
-                    status={col.id}
-                    title={['Todo', 'InProgress', 'Done'].includes(col.id) ? col.title : col.title + ' (Demo)'}
-                    tasks={colTasks}
-                    isViewer={isViewer}
-                    isCollapsed={col.isCollapsed}
-                    onToggleCollapse={() => toggleColumnCollapse(col.id)}
-                    onQuickAdd={() => setIsCreateOpen(true)}
-                    onEditTask={handleOpenEdit}
-                    onChangeStatus={handleChangeStatus}
-                  />
-                  {col.isCustom && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteColumn(col.id)}
-                      style={{ position: 'absolute', top: '10px', right: '35px', background: 'none', border: 'none', color: '#8993a4', cursor: 'pointer', fontSize: '0.75rem' }}
-                      title="Xóa cột tùy chỉnh này"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              )
-            })}
+            {BOARD_COLUMNS.map((col) => (
+              <KanbanColumn
+                key={col.id}
+                status={col.id}
+                title={col.title}
+                tasks={filteredTasks.filter((task) => task.status === col.id)}
+                isViewer={isViewer}
+                isCollapsed={collapsed.includes(col.id)}
+                onToggleCollapse={() => toggleColumnCollapse(col.id)}
+                onQuickAdd={() => setIsCreateOpen(true)}
+                onEditTask={handleOpenEdit}
+                onChangeStatus={handleChangeStatus}
+              />
+            ))}
           </div>
 
           <DragOverlay>

@@ -41,6 +41,15 @@ it('returns empty statistics for an empty project', async () => {
   expect(result.activeSprint).toBeNull()
 })
 
+it('keeps a legacy review task and counts it as in progress', async () => {
+  storage.set('pmai_mock_db_v4', JSON.stringify({ projects: [{ id: 'p', members: [] }],
+    tasks: [{ id: 'review', projectId: 'p', title: 'Review migration', status: 'InReview' }] }))
+  expect((await getProjectDashboard('p')).tasks).toMatchObject({ total: 1, inProgress: 1, todo: 0 })
+  expect(JSON.parse(storage.get('pmai_mock_db_v4')!).tasks).toEqual([
+    { id: 'review', projectId: 'p', title: 'Review migration', status: 'InProgress' },
+  ])
+})
+
 it('rejects a missing project instead of leaking another project report', async () => {
   storage.set('pmai_mock_db_v4', JSON.stringify({ projects: [], tasks: [] }))
   await expect(getProjectDashboard('missing')).rejects.toMatchObject({ status: 404, message: 'Không tìm thấy dự án' })

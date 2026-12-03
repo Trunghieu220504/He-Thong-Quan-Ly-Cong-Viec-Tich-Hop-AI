@@ -896,7 +896,7 @@ body {
 .avatar-blue { background-color: #0052cc; }
 .avatar-purple { background-color: #5243aa; }
 
-:is(.filter-dropdown-select, .add-column-toggle-btn, .ghost-icon-button) {
+:is(.filter-dropdown-select, .ghost-icon-button) {
   height: 32px;
   padding: 0 10px;
   border-radius: 4px;
@@ -912,7 +912,7 @@ body {
   transition: background-color 0.15s ease;
 }
 
-:is(.filter-dropdown-select, .add-column-toggle-btn, .ghost-icon-button):hover {
+:is(.filter-dropdown-select, .ghost-icon-button):hover {
   background-color: rgba(9, 30, 66, 0.04);
 }
 
