@@ -21,6 +21,10 @@ public sealed class SprintsDbContext : BaseDbContext, ISprintsUnitOfWork
         {
             return await base.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new SprintConcurrencyException(ex);
+        }
         catch (DbUpdateException ex) when (
             ex.InnerException is PostgresException
             {

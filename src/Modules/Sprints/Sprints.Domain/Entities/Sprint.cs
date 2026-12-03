@@ -103,4 +103,18 @@ public sealed class Sprint : AggregateRoot<Guid>
         UpdatedAt = DateTime.UtcNow;
         return Result.Success();
     }
+
+    public Result RemoveTask(Guid taskId)
+    {
+        if (Status == SprintStatus.Completed)
+            return Result.Conflict("Không thể gỡ task khỏi sprint đã hoàn tất.");
+
+        var task = _tasks.Find(task => task.TaskId == taskId);
+        if (task is null)
+            return Result.NotFound("Không tìm thấy task trong sprint này.");
+
+        _tasks.Remove(task);
+        UpdatedAt = DateTime.UtcNow;
+        return Result.Success();
+    }
 }

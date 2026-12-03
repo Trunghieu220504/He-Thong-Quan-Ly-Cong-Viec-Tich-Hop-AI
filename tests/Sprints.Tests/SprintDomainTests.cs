@@ -6,6 +6,37 @@ namespace Sprints.Tests;
 
 public sealed class SprintDomainTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemoveTask_RemovesOnlyTheSpecifiedLink(bool active)
+    {
+        var sprint = Sprint.Create(Guid.NewGuid(), "Sprint", null, null, null).Value!;
+        var taskId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        Assert.True(sprint.AddTask(taskId).IsSuccess);
+        Assert.True(sprint.AddTask(otherId).IsSuccess);
+        if (active)
+            Assert.True(sprint.Start().IsSuccess);
+
+        Assert.True(sprint.RemoveTask(taskId).IsSuccess);
+        Assert.Equal(otherId, Assert.Single(sprint.Tasks).TaskId);
+        Assert.Equal(ErrorType.NotFound, sprint.RemoveTask(taskId).ErrorType);
+    }
+
+    [Fact]
+    public void RemoveTask_CompletedSprintPreservesItsTasks()
+    {
+        var sprint = Sprint.Create(Guid.NewGuid(), "Sprint", null, null, null).Value!;
+        var taskId = Guid.NewGuid();
+        Assert.True(sprint.AddTask(taskId).IsSuccess);
+        Assert.True(sprint.Start().IsSuccess);
+        Assert.True(sprint.Complete().IsSuccess);
+
+        Assert.Equal(ErrorType.Conflict, sprint.RemoveTask(taskId).ErrorType);
+        Assert.Equal(taskId, Assert.Single(sprint.Tasks).TaskId);
+    }
+
     [Fact]
     public void Create_WithValidInput_ReturnsPlannedSprint_AndNormalizesDatesToUtc()
     {
