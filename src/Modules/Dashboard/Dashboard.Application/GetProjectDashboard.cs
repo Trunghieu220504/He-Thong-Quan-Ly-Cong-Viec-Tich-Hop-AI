@@ -23,11 +23,13 @@ public sealed class GetProjectDashboardQueryHandler(IProjectsModuleApi projects,
         var now = clock.GetUtcNow();
         var stats = await tasks.GetProjectStatsAsync(request.ProjectId, now.UtcDateTime, ct);
         var assignees = new List<DashboardAssignee>();
-        // Small teams: one lookup per distinct assignee. Add a batch Identity contract when needed.
+        var assigneeIds = stats.ByAssignee.Select(row => row.AssigneeId)
+            .OfType<Guid>().Distinct().ToArray();
+        var users = assigneeIds.Length == 0 ? null : await identity.GetUserSummariesAsync(assigneeIds, ct);
         foreach (var row in stats.ByAssignee)
         {
             var name = row.AssigneeId is { } id
-                ? (await identity.GetUserSummaryAsync(id, ct))?.DisplayName ?? "Người dùng không còn tồn tại"
+                ? users?.GetValueOrDefault(id)?.DisplayName ?? "Người dùng không còn tồn tại"
                 : "Chưa giao";
             assignees.Add(new(row.AssigneeId, name, row.Total, row.Done));
         }
