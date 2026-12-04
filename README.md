@@ -88,12 +88,24 @@ curl http://localhost:8000/health/ready   # AI service
 # Mở http://localhost:3000 (web) hoặc http://localhost (qua nginx)
 ```
 
+### Cấu hình bảo mật khi triển khai
+
+Docker Compose chỉ đọc secret từ `infra/docker/.env`, file này bị Git ignore. Tạo file từ `infra/docker/.env.example` trước khi chạy và thay mọi placeholder bằng giá trị ngẫu nhiên riêng cho máy hoặc môi trường triển khai.
+
+`POSTGRES_PASSWORD` và `JWT_SECRET_KEY` không được đưa vào source, `appsettings*.json`, workflow hoặc tài liệu. `CORS_ALLOWED_ORIGINS` là origin duy nhất API chấp nhận từ browser; dùng đúng scheme, host và port, không thêm path. `CSP_CONNECT_SRC` phải gồm origin API và WebSocket tương ứng nếu web gọi API khác origin.
+
+Docker Compose hiện phục vụ HTTP nội bộ/local trên các port publish và tắt `Https:RedirectEnabled` vì container không có certificate hoặc TLS termination. Khi triển khai public, đặt reverse proxy có certificate tin cậy trước web/API, chuyển `Https__RedirectEnabled=true`, dùng HTTPS/WSS cho CORS/CSP, và cấu hình HSTS tại reverse proxy sau khi HTTPS đã ổn định.
+
+Web hiện persist access token và refresh token trong `localStorage` với key `pmai_auth_storage`; token không nằm trong URL, source hay Docker image. CSP của nginx giới hạn script, frame và network origin để giảm bề mặt XSS, nhưng không thay thế việc phòng chống XSS. Với môi trường có yêu cầu bảo mật cao, chuyển refresh token sang cookie `HttpOnly`, `Secure`, `SameSite` trước khi public internet.
+
 ### Chạy backend local (không Docker)
 
 ```bash
 # Một lần duy nhất trên mỗi máy: khóa ký JWT (>= 32 ký tự, KHÔNG commit)
 dotnet user-secrets init --project src/Host/ProjectManagementAI.Api
 dotnet user-secrets set "Jwt:SecretKey" "<chuoi-ngau-nhien-it-nhat-32-ky-tu>" --project src/Host/ProjectManagementAI.Api
+
+$env:Cors__AllowedOrigins__0="http://localhost:3000"
 
 docker compose -f infra/docker/docker-compose.yml up -d postgres
 dotnet restore

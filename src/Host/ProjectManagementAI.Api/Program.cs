@@ -111,11 +111,21 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 // ---- CORS: chỉ bật khi có Cors:AllowedOrigins (appsettings.Development.json khai báo origin của web dev) ----
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-if (corsOrigins.Length > 0)
-{
-    builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
-        policy.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod()));
-}
+if (corsOrigins.Length == 0 || corsOrigins.Any(string.IsNullOrWhiteSpace))
+    throw new InvalidOperationException("Set Cors__AllowedOrigins__0 to an allowed browser origin.");
+
+if (corsOrigins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+                              || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                              || !string.IsNullOrEmpty(uri.AbsolutePath.Trim('/'))
+                              || !string.IsNullOrEmpty(uri.Query)
+                              || !string.IsNullOrEmpty(uri.Fragment)))
+    throw new InvalidOperationException("Cors:AllowedOrigins entries must be absolute HTTP(S) origins without a path.");
+
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+    policy.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod()));
+
+var httpsRedirectEnabled = builder.Configuration.GetValue<bool?>("Https:RedirectEnabled")
+    ?? !builder.Environment.IsDevelopment();
 
 // ---- Health: /health = tiến trình còn sống; /health/ready = đã nối được DB (tag "ready") ----
 builder.Services.AddHealthChecks()
@@ -132,8 +142,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-if (corsOrigins.Length > 0) app.UseCors();
+if (httpsRedirectEnabled) app.UseHttpsRedirection();
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 

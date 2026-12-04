@@ -7,9 +7,9 @@ public sealed class NotificationsDbContextFactory : IDesignTimeDbContextFactory<
 {
     public NotificationsDbContext CreateDbContext(string[] args)
     {
-        var connectionString =
-            Environment.GetEnvironmentVariable("ConnectionStrings__Default")
-            ?? "Host=localhost;Port=5432;Database=pmai;Username=pmai;Password=pmai_Tuan2_2026";
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Default");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("Set ConnectionStrings__Default before running dotnet ef.");
 
         var optionsBuilder = new DbContextOptionsBuilder<NotificationsDbContext>();
         optionsBuilder.UseNpgsql(

@@ -5,6 +5,7 @@
 
 # dotenv files
 .env
+infra/docker/.env
 ai-service/models/
 
 # User-specific files

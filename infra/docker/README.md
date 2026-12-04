@@ -2,6 +2,10 @@
 
 For the Week 5 API/Web stack, see [WEEK5.md](WEEK5.md). The PostgreSQL-only instructions below describe the earlier setup.
 
+## Security configuration
+
+Copy `.env.example` to `.env`, replace every placeholder with private values, and keep `.env` out of Git. Docker Compose requires `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, and `CORS_ALLOWED_ORIGINS`. The local Docker stack is HTTP-only because it has no TLS certificate; deploy it behind a TLS reverse proxy and enable API HTTPS redirect outside local development. `CSP_CONNECT_SRC` must allow the browser API/WebSocket origin.
+
 ## 1. Giới thiệu
 
 Thư mục `infra/docker` chứa cấu hình Docker Compose phục vụ môi trường phát triển của hệ thống quản lý công việc tích hợp AI.
@@ -57,7 +61,7 @@ accepting connections
 | Port | 5432 |
 | Database | pmai |
 | Username | pmai |
-| Password | pmai_Tuan2_2026 |
+| Password | Giá trị `POSTGRES_PASSWORD` trong `infra/docker/.env` (không commit) |
 
 Thông tin trên chỉ dùng cho môi trường phát triển local.
 

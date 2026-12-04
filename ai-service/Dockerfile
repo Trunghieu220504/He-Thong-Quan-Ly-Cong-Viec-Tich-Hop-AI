@@ -7,7 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --no-cache-dir --root-user-action=ignore -r requirements.txt \
+    && python -m pip show uvicorn \
+    && command -v uvicorn
 
 COPY app ./app
 COPY scripts ./scripts
