@@ -1,0 +1,7 @@
+# Use with docker-compose.yml and a disposable database for smoke tests only.
+services:
+  api:
+    environment:
+      Outbox__Processor__PollInterval: "00:00:01"
+      TaskDeadlineScan__Enabled: "true"
+      TaskDeadlineScan__Interval: "00:00:02"
