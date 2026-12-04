@@ -11,6 +11,32 @@
 
 Chạy `npm test` và `npm run build` trong thư mục `web`. Test xác minh hợp đồng API, tổng lớn hơn 100, dữ liệu rỗng, task chưa giao, Sprint rỗng/không có Sprint, route riêng và lỗi refresh. CI chạy lint, test và build.
 
+## E2E Task Assignment
+
+Playwright chạy trên Docker Compose bằng dữ liệu mới ở mỗi lượt: đăng nhập chủ dự án, tạo task, phân công thành viên, rồi kiểm tra notification của người nhận. Không dùng sẵn tài khoản hoặc token.
+
+Khởi động một Compose project riêng từ thư mục gốc repository. Các port `3000`, `5000`, `5432`, `8000`, `1025` và `8025` phải đang trống.
+
+```powershell
+$env:POSTGRES_PASSWORD = 'local-e2e-disposable-db-password'
+$env:JWT_SECRET_KEY = 'local-e2e-disposable-jwt-secret-at-least-32-characters'
+$env:PLAYWRIGHT_BROWSERS_PATH = 'F:\playwright-browsers'
+
+npm ci --prefix web
+npx --prefix web playwright install chromium
+docker compose -p pmai-e2e -f infra/docker/docker-compose.yml up -d --build --wait --wait-timeout 180
+
+$env:E2E_BASE_URL = 'http://127.0.0.1:3000'
+$env:E2E_API_BASE_URL = 'http://127.0.0.1:5000'
+npm run test:e2e --prefix web
+```
+
+Kết quả HTML, trace và screenshot khi lỗi nằm trong `web/test-results/e2e/`. Dọn đúng stack E2E sau khi chạy:
+
+```powershell
+docker compose -p pmai-e2e -f infra/docker/docker-compose.yml down --volumes
+```
+
 ## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
