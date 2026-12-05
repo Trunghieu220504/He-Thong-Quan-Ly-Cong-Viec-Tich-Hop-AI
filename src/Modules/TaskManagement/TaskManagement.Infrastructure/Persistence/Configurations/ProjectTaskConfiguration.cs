@@ -38,6 +38,7 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
 
         builder.HasIndex(t => new { t.ProjectId, t.Status });
         builder.HasIndex(t => t.AssigneeId);
+        builder.HasIndex(t => t.DueDate);
 
         builder.Ignore(t => t.DomainEvents);
     }

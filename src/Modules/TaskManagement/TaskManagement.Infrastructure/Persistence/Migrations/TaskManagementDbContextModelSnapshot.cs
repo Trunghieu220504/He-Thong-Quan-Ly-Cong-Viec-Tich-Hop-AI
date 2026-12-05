@@ -133,9 +133,25 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AssigneeId");
 
+                    b.HasIndex("DueDate");
+
                     b.HasIndex("ProjectId", "Status");
 
                     b.ToTable("tasks", "tasks");
+                });
+
+            modelBuilder.Entity("TaskManagement.Infrastructure.Persistence.TaskDeadlineReminder", b =>
+                {
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("ReminderDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("TaskId", "ReminderDate")
+                        .HasName("PK_task_deadline_reminders");
+
+                    b.ToTable("task_deadline_reminders", "tasks");
                 });
 #pragma warning restore 612, 618
         }

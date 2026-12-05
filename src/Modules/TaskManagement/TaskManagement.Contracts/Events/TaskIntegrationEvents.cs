@@ -17,6 +17,15 @@ public sealed record TaskAssignedIntegrationEvent(
     Guid? PreviousAssigneeId,
     Guid ChangedBy) : IIntegrationEvent;
 
+public sealed record TaskDueSoonIntegrationEvent(
+    Guid EventId,
+    DateTime OccurredAtUtc,
+    Guid TaskId,
+    Guid ProjectId,
+    string TaskTitle,
+    Guid? AssigneeId,
+    DateTime DueDateUtc) : IIntegrationEvent;
+
 /// <summary>
 /// Phát sau khi lưu thành công việc đổi trạng thái. Không phát khi trạng thái không đổi.
 /// Giao thức at-least-once nên handler phải idempotent theo <paramref name="EventId"/>.

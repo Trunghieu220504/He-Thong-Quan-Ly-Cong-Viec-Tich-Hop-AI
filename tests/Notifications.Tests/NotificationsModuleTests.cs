@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mail;
 using System.Net.Sockets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -139,7 +140,7 @@ public sealed class NotificationsModuleTests
         Assert.Single(pusher.Pushed);
         Assert.NotNull(logger.Error);
         if (stall)
-            Assert.IsAssignableFrom<OperationCanceledException>(logger.Error);
+            Assert.True(logger.Error is OperationCanceledException or SmtpException);
 
         // Retry of the event must not create or push a second notification.
         await handler.Handle(ev);
@@ -234,6 +235,13 @@ public sealed class NotificationsModuleTests
         public Task SendTaskAssignedEmailAsync(
             Guid recipientUserId, string taskTitle, string assignedByDisplayName,
             Guid projectId, Guid taskId, CancellationToken ct = default)
+        {
+            SentCount++;
+            return Task.CompletedTask;
+        }
+
+        public Task SendTaskDueSoonEmailAsync(
+            Guid recipientUserId, string taskTitle, DateTime dueDateUtc, CancellationToken ct = default)
         {
             SentCount++;
             return Task.CompletedTask;

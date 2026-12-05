@@ -1,5 +1,8 @@
+using Infrastructure.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TaskManagement.Contracts;
+using TaskManagement.Contracts.Events;
 using TaskManagement.Infrastructure.Persistence;
 using DomainStatus = TaskManagement.Domain.Enums.ProjectTaskStatus;
 
@@ -64,6 +67,51 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db) : ITaskModuleApi
         var tasks = await db.Tasks.AsNoTracking().Where(t => t.ProjectId == projectId).OrderBy(t => t.Id).ToListAsync(cancellationToken);
         return tasks.Select(t => new TaskSummary(t.Id, t.ProjectId, ToContract(t.Status), t.DueDate,
             t.AssigneeId, t.EstimatedHours, t.ProgressPercent)).ToArray();
+    }
+
+    public async Task<int> QueueDueSoonRemindersAsync(DateTime utcNow, CancellationToken cancellationToken = default)
+    {
+        var through = utcNow.AddHours(24);
+        var day = DateOnly.FromDateTime(utcNow);
+        var candidates = await db.Tasks.AsNoTracking()
+            .Where(t => t.Status != DomainStatus.Done && t.DueDate >= utcNow && t.DueDate <= through)
+            .Where(t => !db.DeadlineReminders.Any(r => r.TaskId == t.Id && r.ReminderDate == day))
+            .Select(t => new { t.Id, t.ProjectId, t.Title, t.AssigneeId, DueDate = t.DueDate!.Value })
+            .ToListAsync(cancellationToken);
+
+        var queued = 0;
+        foreach (var task in candidates)
+        {
+            var reminder = new TaskDeadlineReminder(task.Id, day);
+            var @event = new TaskDueSoonIntegrationEvent(
+                Guid.NewGuid(), utcNow, task.Id, task.ProjectId, task.Title, task.AssigneeId,
+                DateTime.SpecifyKind(task.DueDate, DateTimeKind.Utc));
+            var message = OutboxMessage.Create(@event, utcNow);
+            db.DeadlineReminders.Add(reminder);
+            db.OutboxMessages.Add(message);
+
+            try
+            {
+                // Commit the reminder key and its event together so retries cannot lose a reminder.
+                await db.SaveChangesAsync(cancellationToken);
+                queued++;
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: TaskManagementDbContext.DeadlineReminderKey
+            })
+            {
+                // Another scanner has already queued this task for today.
+            }
+            finally
+            {
+                db.Entry(reminder).State = EntityState.Detached;
+                db.Entry(message).State = EntityState.Detached;
+            }
+        }
+
+        return queued;
     }
 
     private static ProjectTaskStatus ToContract(DomainStatus status) => status switch

@@ -9,6 +9,7 @@ using Sprints.Application.Sprints.CompleteSprint;
 using Sprints.Application.Sprints.CreateSprint;
 using Sprints.Application.Sprints.GetProjectSprints;
 using Sprints.Application.Sprints.GetSprintBurndown;
+using Sprints.Application.Sprints.RemoveTaskFromSprint;
 using Sprints.Application.Sprints.StartSprint;
 
 namespace Sprints.Api.Endpoints;
@@ -80,6 +81,18 @@ public static class SprintsEndpoints
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
             var result = await sender.Send(new AddTaskToSprintCommand(id, userId, request.TaskId), cancellationToken);
             return result.IsSuccess ? Results.Created($"/api/sprints/{id}/tasks", new { sprintId = id, request.TaskId }) : ToProblem(result);
+        });
+
+        group.MapDelete("/sprints/{id:guid}/tasks/{taskId:guid}", async (
+            Guid id,
+            Guid taskId,
+            ClaimsPrincipal user,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new RemoveTaskFromSprintCommand(id, userId, taskId), cancellationToken);
+            return result.IsSuccess ? Results.NoContent() : ToProblem(result);
         });
 
         group.MapGet("/sprints/{id:guid}/burndown", async (

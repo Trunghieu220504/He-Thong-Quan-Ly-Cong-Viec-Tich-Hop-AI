@@ -50,6 +50,9 @@ public sealed class SprintBurndownTests
 
     private sealed class TaskApi(TaskStatusCounts counts) : ITaskModuleApi
     {
+        public Task<int> QueueDueSoonRemindersAsync(DateTime utcNow, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<TaskStatusCounts> CountByStatusAsync(IReadOnlyCollection<Guid> taskIds, CancellationToken cancellationToken = default) =>
             Task.FromResult(counts);
         public Task<ProjectTaskStats> GetProjectStatsAsync(Guid projectId, DateTime utcNow, CancellationToken cancellationToken = default) =>

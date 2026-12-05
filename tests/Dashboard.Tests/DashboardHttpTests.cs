@@ -78,6 +78,9 @@ public class DashboardHttpTests
     }
     private sealed class Contracts : IProjectsModuleApi, ITaskModuleApi, ISprintsModuleApi, IIdentityModuleApi
     {
+        public Task<int> QueueDueSoonRemindersAsync(DateTime utcNow, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Guid ProjectId { get; } = Guid.NewGuid();
         public Guid UserId { get; } = Guid.NewGuid();
         public Guid OtherAssigneeId { get; } = Guid.NewGuid();

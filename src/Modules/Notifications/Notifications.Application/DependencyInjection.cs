@@ -11,6 +11,7 @@ public static class DependencyInjection
     {
         services.AddScoped<IIntegrationEventHandler<TaskAssignedIntegrationEvent>, TaskAssignedNotificationHandler>();
         services.AddScoped<IIntegrationEventHandler<TaskStatusChangedIntegrationEvent>, TaskStatusChangedNotificationHandler>();
+        services.AddScoped<IIntegrationEventHandler<TaskDueSoonIntegrationEvent>, TaskDueSoonNotificationHandler>();
         return services;
     }
 }

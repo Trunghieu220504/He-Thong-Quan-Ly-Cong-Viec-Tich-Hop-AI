@@ -36,6 +36,10 @@ public sealed class StartSprintCommandHandler(
         {
             return Result.Conflict("Dự án đã có sprint đang hoạt động.");
         }
+        catch (SprintConcurrencyException)
+        {
+            return Result.Conflict(SprintConcurrencyException.ConflictMessage);
+        }
 
         return Result.Success();
     }

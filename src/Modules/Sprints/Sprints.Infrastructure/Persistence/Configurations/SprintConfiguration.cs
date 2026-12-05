@@ -14,7 +14,7 @@ internal sealed class SprintConfiguration : IEntityTypeConfiguration<Sprint>
         builder.Property(sprint => sprint.ProjectId).IsRequired();
         builder.Property(sprint => sprint.Name).HasMaxLength(200).IsRequired();
         builder.Property(sprint => sprint.Goal).HasMaxLength(2000);
-        builder.Property(sprint => sprint.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(sprint => sprint.Status).HasConversion<string>().HasMaxLength(20).IsRequired().IsConcurrencyToken();
         builder.Property(sprint => sprint.StartDate);
         builder.Property(sprint => sprint.EndDate);
         builder.Property(sprint => sprint.CreatedAt).IsRequired();

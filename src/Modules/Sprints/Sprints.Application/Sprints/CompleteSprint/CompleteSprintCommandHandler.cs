@@ -25,7 +25,14 @@ public sealed class CompleteSprintCommandHandler(
         if (completed.IsFailure)
             return completed;
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch (SprintConcurrencyException)
+        {
+            return Result.Conflict(SprintConcurrencyException.ConflictMessage);
+        }
     }
 }

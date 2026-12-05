@@ -42,6 +42,10 @@ public sealed class AddTaskToSprintCommandHandler(
         {
             return Result.Conflict("Task đã có trong sprint này.");
         }
+        catch (SprintConcurrencyException)
+        {
+            return Result.Conflict(SprintConcurrencyException.ConflictMessage);
+        }
 
         return Result.Success();
     }

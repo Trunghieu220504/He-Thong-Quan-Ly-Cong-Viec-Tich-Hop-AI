@@ -61,6 +61,7 @@ public sealed class NotificationRepository(
 
         var items = await query
             .OrderByDescending(n => n.CreatedAt)
+            .ThenByDescending(n => n.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(n => new NotificationDto(
