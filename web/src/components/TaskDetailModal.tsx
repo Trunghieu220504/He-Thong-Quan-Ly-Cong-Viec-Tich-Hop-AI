@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '../api/client.ts'
 import { getTaskRisk } from '../api/risk.ts'
 import { canDetachTask, detachTask, getProjectSprints } from '../api/sprints.ts'
 import { deleteTask, updateTask } from '../api/tasks.ts'
@@ -66,6 +67,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
     mutationFn: async () => {
       if (!task) return
       await updateTask(task.id, {
+        version: task.version,
         title: title.trim(),
         description: description.trim() || undefined,
         status,
@@ -76,17 +78,19 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
     },
     onSuccess: () => {
       setSuccessMsg('Đã lưu thay đổi thành công!')
-      queryClient.invalidateQueries({ queryKey: ['tasks', task?.projectId] })
-      queryClient.invalidateQueries({ queryKey: ['task-risk', task?.id] })
       setTimeout(() => {
         onClose()
       }, 600)
     },
     onError: (err) => {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thể lưu công việc')
+      setErrorMsg(err instanceof ApiError && err.status === 409
+        ? 'Công việc đã được cập nhật. Hãy đóng rồi mở lại để xem phiên bản mới trước khi sửa tiếp.'
+        : err.message)
     },
     onSettled: () => {
       // PUT may have saved even when a subsequent status/assignee PATCH failed.
+      queryClient.invalidateQueries({ queryKey: ['tasks', task?.projectId] })
+      queryClient.invalidateQueries({ queryKey: ['task-risk', task?.id] })
       queryClient.invalidateQueries({ queryKey: ['dashboard', task?.projectId] })
     },
   })
@@ -113,13 +117,14 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
     onError: (err) => setErrorMsg(err.message),
   })
   const busy = deletion.isPending || removal.isPending || updateMutation.isPending || updateMutation.isSuccess
+  const hasConflict = updateMutation.error instanceof ApiError && updateMutation.error.status === 409
   if (!isOpen || !task) return null
   const memberships = sprints.data?.filter((sprint) => sprint.tasks.some((item) => item.taskId === task.id)) ?? []
 
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy || isViewer) return
+    if (busy || isViewer || hasConflict) return
     if (!title.trim()) {
       setErrorMsg('Vui lòng nhập tiêu đề công việc')
       return
@@ -223,7 +228,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
         {/* Modal Body / Form */}
         <form onSubmit={handleSave}>
           <div className="modal-body task-detail-body">
-            {errorMsg && <div className="pmai-alert pmai-alert-error">{errorMsg}</div>}
+            {errorMsg && <div role="alert" className="pmai-alert pmai-alert-error">{errorMsg}</div>}
             {successMsg && <div className="pmai-alert pmai-alert-success">{successMsg}</div>}
             {isViewer && (
               <div className="pmai-alert pmai-alert-info">
@@ -387,7 +392,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
               <button
                 type="submit"
                 className="pmai-btn pmai-btn-primary"
-                disabled={busy}
+                disabled={busy || hasConflict}
               >
                 {updateMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
               </button>

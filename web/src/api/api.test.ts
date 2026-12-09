@@ -92,12 +92,12 @@ describe('API modules', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await createTask('project-1', { title: 'Write tests', priority: 'Low' })
-    await updateTaskStatus('task-1', 'Done')
+    await updateTaskStatus('task-1', 'Done', 6)
 
     expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/projects/project-1/tasks')
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('POST')
     expect(fetchMock.mock.calls[1]?.[0]).toContain('/api/tasks/task-1/status')
-    expect(JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)).toEqual({ status: 'Done' })
+    expect(JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)).toEqual({ status: 'Done', version: 6 })
   })
 
   it('sends all six task detail fields through PUT before status and assignee patches', async () => {
@@ -105,9 +105,11 @@ describe('API modules', () => {
       .mockResolvedValueOnce(jsonResponse({
         title: 'Old', description: 'Old description', priority: 'Low',
         dueDate: null, estimatedHours: 12, progressPercent: 45,
-        status: 'Todo', assigneeId: 'user-1',
+        status: 'Todo', assigneeId: 'user-1', version: 6,
       }))
-      .mockResolvedValue(jsonResponse(undefined, 204))
+      .mockResolvedValueOnce(jsonResponse({ version: 7 }))
+      .mockResolvedValueOnce(jsonResponse({ version: 8 }))
+      .mockResolvedValueOnce(jsonResponse({ version: 9 }))
     vi.stubGlobal('fetch', fetchMock)
 
     const details = {
@@ -123,9 +125,30 @@ describe('API modules', () => {
       [expect.stringMatching(/\/api\/tasks\/task-1\/status$/), 'PATCH'],
       [expect.stringMatching(/\/api\/tasks\/task-1\/assignee$/), 'PATCH'],
     ])
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(details)
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ status: 'InProgress' })
-    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ assigneeId: 'user-2' })
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ ...details, version: 6 })
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ status: 'InProgress', version: 7 })
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ assigneeId: 'user-2', version: 8 })
+  })
+
+  it('sends the version seen by the editor and stops on a stale PUT', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ version: 9, progressPercent: 10, status: 'Todo' }))
+      .mockResolvedValueOnce(jsonResponse({ detail: 'Task changed' }, 409))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(updateTask('t1', { title: 'Draft', version: 5, status: 'Done' })).rejects.toMatchObject({ status: 409 })
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).version).toBe(5)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops before assigning when a concurrent write conflicts after the detail save', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ version: 4, progressPercent: 10, status: 'Todo' }))
+      .mockResolvedValueOnce(jsonResponse({ version: 5 }))
+      .mockResolvedValueOnce(jsonResponse({ detail: 'Task changed' }, 409))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(updateTask('t1', { version: 4, status: 'Done', assigneeId: 'u2' })).rejects.toMatchObject({ status: 409 })
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ status: 'Done', version: 5 })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('deletes only the selected task without a request body and accepts 204', async () => {

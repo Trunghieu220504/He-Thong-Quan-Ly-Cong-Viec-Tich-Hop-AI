@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TaskDetailModal } from '../components/TaskDetailModal.tsx'
-import { deleteTask } from './tasks.ts'
+import { ApiError } from './client.ts'
+import { deleteTask, updateTask } from './tasks.ts'
 import { detachTask, getProjectSprints } from './sprints.ts'
 import type { TaskItem } from '../types/task.ts'
 
@@ -12,7 +13,7 @@ vi.mock('./tasks.ts', () => ({ deleteTask: vi.fn(), updateTask: vi.fn() }))
 vi.mock('./risk.ts', () => ({ getTaskRisk: async () => null }))
 vi.mock('./sprints.ts', () => ({ canDetachTask: true, detachTask: vi.fn(), getProjectSprints: vi.fn() }))
 
-const task: TaskItem = { id: 't1', projectId: 'p1', title: 'Công việc A', status: 'Todo', priority: 'Low', createdAt: '' }
+const task: TaskItem = { id: 't1', projectId: 'p1', title: 'Công việc A', version: 5, status: 'Todo', priority: 'Low', createdAt: '' }
 let root: Root
 let host: HTMLDivElement
 let client: QueryClient
@@ -69,4 +70,16 @@ it('requires confirmation and removes only the deleted task from the board', asy
   expect(deleteTask).toHaveBeenCalledWith(task.id)
   expect(client.getQueryData(['tasks', task.projectId])).toEqual([{ ...task, id: 't2' }])
   expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('keeps the editor open on 409 and requires reopening the refreshed task before saving', async () => {
+  vi.mocked(updateTask).mockRejectedValueOnce(new ApiError(409, 'Conflict'))
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  await render(false)
+  await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(updateTask).toHaveBeenCalledWith(task.id, expect.objectContaining({ version: 5 }))
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('mở lại')
+  expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+  expect(onClose).not.toHaveBeenCalled()
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tasks', task.projectId] })
 })

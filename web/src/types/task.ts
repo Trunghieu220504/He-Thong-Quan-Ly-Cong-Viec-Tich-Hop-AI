@@ -17,6 +17,7 @@ export interface TaskItem {
   createdAt: string
   estimatedHours?: number | null
   progressPercent?: number
+  version?: number
   updatedAt?: string
 }
 
@@ -29,10 +30,12 @@ export interface CreateTaskRequest {
 }
 
 export interface UpdateTaskStatusRequest {
+  version?: number
   status: TaskStatus
 }
 
 export interface UpdateTaskAssigneeRequest {
+  version?: number
   assigneeId?: string
 }
 
