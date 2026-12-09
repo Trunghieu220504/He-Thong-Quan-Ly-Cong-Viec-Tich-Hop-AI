@@ -68,27 +68,21 @@ export async function deleteTask(taskId: string): Promise<void> {
   await apiClient<void>(`/api/tasks/${taskId}`, { method: 'DELETE' })
 }
 
-export async function updateTaskStatus(taskId: string, status: TaskStatus): Promise<void> {
-  if (IS_MOCK) {
-    mockService.updateTaskStatus(taskId, status)
-    return
-  }
+export async function updateTaskStatus(taskId: string, status: TaskStatus, version?: number) {
+  if (IS_MOCK) return mockService.updateTask(taskId, { status, version })
 
-  await apiClient<void>(`/api/tasks/${taskId}/status`, {
+  return apiClient<TaskItem>(`/api/tasks/${taskId}/status`, {
     method: 'PATCH',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, version }),
   })
 }
 
-export async function updateTaskAssignee(taskId: string, assigneeId?: string): Promise<void> {
-  if (IS_MOCK) {
-    mockService.updateTaskAssignee(taskId, assigneeId)
-    return
-  }
+export async function updateTaskAssignee(taskId: string, assigneeId?: string, version?: number) {
+  if (IS_MOCK) return mockService.updateTask(taskId, { assigneeId, version })
 
-  await apiClient<void>(`/api/tasks/${taskId}/assignee`, {
+  return apiClient<TaskItem>(`/api/tasks/${taskId}/assignee`, {
     method: 'PATCH',
-    body: JSON.stringify({ assigneeId: assigneeId ?? null }),
+    body: JSON.stringify({ assigneeId: assigneeId ?? null, version }),
   })
 }
 
@@ -107,7 +101,7 @@ export async function updateTask(taskId: string, data: Partial<TaskItem>): Promi
   if (progressPercent === undefined || progressPercent === null) {
     throw new Error('Không thể lưu: thiếu dữ liệu tiến độ hiện tại.')
   }
-  await apiClient<void>(`/api/tasks/${taskId}`, {
+  let saved = await apiClient<TaskItem>(`/api/tasks/${taskId}`, {
     method: 'PUT',
     body: JSON.stringify({
       title: data.title ?? current.title,
@@ -116,16 +110,17 @@ export async function updateTask(taskId: string, data: Partial<TaskItem>): Promi
       dueDate: 'dueDate' in data ? data.dueDate ?? null : current.dueDate ?? null,
       estimatedHours: data.estimatedHours === undefined ? current.estimatedHours ?? null : data.estimatedHours,
       progressPercent,
+      version: data.version ?? current.version,
     }),
   })
 
   // Cập nhật status nếu có
   if (data.status !== undefined && data.status !== current.status) {
-    await updateTaskStatus(taskId, data.status)
+    saved = await updateTaskStatus(taskId, data.status, saved?.version)
   }
 
   // Cập nhật assignee nếu có
   if ('assigneeId' in data && (data.assigneeId ?? null) !== (current.assigneeId ?? null)) {
-    await updateTaskAssignee(taskId, data.assigneeId)
+    await updateTaskAssignee(taskId, data.assigneeId, saved?.version)
   }
 }

@@ -10,6 +10,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '../api/client.ts'
 import { getProjectDashboard } from '../api/dashboard.ts'
 import { getProject } from '../api/projects.ts'
 import { getTasks, updateTaskStatus } from '../api/tasks.ts'
@@ -128,13 +129,14 @@ function ProjectBoard({ projectId }: { projectId: string }) {
 
   // Đổi trạng thái nhanh từ dropdown thẻ task (PMS-158)
   const handleChangeStatus = (taskId: string, status: TaskStatus) => {
-    statusMutation.mutate({ taskId, status })
+    const task = tasks.find((item) => item.id === taskId)
+    if (task) statusMutation.mutate({ taskId, status, version: task.version })
   }
 
   // Mutation cập nhật trạng thái Task
   const statusMutation = useMutation({
-    mutationFn: ({ taskId, status }: { taskId: string; status: TaskStatus }) =>
-      updateTaskStatus(taskId, status),
+    mutationFn: ({ taskId, status, version }: { taskId: string; status: TaskStatus; version?: number }) =>
+      updateTaskStatus(taskId, status, version),
     onMutate: async ({ taskId, status }) => {
       setErrorMessage(null)
       await queryClient.cancelQueries({ queryKey: ['tasks', projectId] })
@@ -142,16 +144,18 @@ function ProjectBoard({ projectId }: { projectId: string }) {
       queryClient.setQueryData<TaskItem[]>(['tasks', projectId], (old = []) =>
         old.map((t) => (t.id === taskId ? { ...t, status } : t)),
       )
-      return { previousTasks }
+      return { previous: previousTasks.find((item) => item.id === taskId) }
     },
-    onError: (err, _variables, context) => {
-      if (context?.previousTasks) {
-        queryClient.setQueryData(['tasks', projectId], context.previousTasks)
+    onError: (err, { taskId }, context) => {
+      const previous = context?.previous
+      if (previous) {
+        queryClient.setQueryData<TaskItem[]>(['tasks', projectId], (items) =>
+          items?.map((item) => item.id === taskId ? previous : item))
       }
       setErrorMessage(
-        err instanceof Error
-          ? `Lỗi cập nhật trạng thái: ${err.message}`
-          : 'Không thể cập nhật trạng thái công việc. Đã hoàn tác vị trí.',
+        err instanceof ApiError && err.status === 409
+          ? 'Công việc đã thay đổi. Hãy kiểm tra trạng thái mới trên bảng trước khi thử lại.'
+          : `Lỗi cập nhật trạng thái: ${err.message}`,
       )
     },
     onSettled: () => {
@@ -239,7 +243,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
     const target = tasks.find((item) => item.id === over.id)?.status ?? over.id
     const column = BOARD_COLUMNS.find(({ id }) => id === target)
     if (column && column.id !== task.status) {
-      statusMutation.mutate({ taskId, status: column.id })
+      statusMutation.mutate({ taskId, status: column.id, version: (activeTask ?? task).version })
     }
   }
 
@@ -497,7 +501,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
                     <td style={{ padding: '10px 14px' }}>
                       <select
                         value={t.status}
-                        onChange={(e) => statusMutation.mutate({ taskId: t.id, status: e.target.value as TaskStatus })}
+                        onChange={(e) => handleChangeStatus(t.id, e.target.value as TaskStatus)}
                         disabled={isViewer}
                         className="form-select"
                         style={{ padding: '3px 8px', fontSize: '0.8rem', width: 'auto' }}

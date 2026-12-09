@@ -37,7 +37,7 @@ afterEach(() => {
 })
 
 async function openBell(data: NotificationsResponse) {
-  client.setQueryData(['notifications'], data)
+  client.setQueryData(['notifications', useAuthStore.getState().sessionVersion], data)
   await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(NotificationBell))))
   const bell = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   await act(async () => bell.click())

@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ApiError } from './client.ts'
+import { getTasks, updateTaskStatus } from './tasks.ts'
 import { ProjectDashboardPage } from '../pages/ProjectDashboardPage.tsx'
 import { ProjectBoardPage } from '../pages/ProjectBoardPage.tsx'
 
@@ -12,7 +14,7 @@ const { getProject, getProjects, getProjectDashboard } = vi.hoisted(() => ({
 }))
 vi.mock('./projects.ts', () => ({ getProject, getProjects }))
 vi.mock('./dashboard.ts', () => ({ getProjectDashboard }))
-vi.mock('./tasks.ts', () => ({ getTasks: async () => [] }))
+vi.mock('./tasks.ts', () => ({ getTasks: vi.fn(async () => []), updateTaskStatus: vi.fn() }))
 
 let container: HTMLDivElement
 let root: Root
@@ -79,4 +81,25 @@ it('navigates project picker pages and links to the selected report', async () =
   expect(Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Trang sau')?.disabled).toBe(true)
   await click('Trang trước')
   expect(container.textContent).toContain('Dự án 1')
+})
+
+it('sends the displayed task version and refreshes the board after a status conflict', async () => {
+  const task = { id: 't1', projectId: 'a', title: 'Review', status: 'Todo' as const,
+    priority: 'Low' as const, createdAt: '', version: 4 }
+  getProject.mockResolvedValue({ id: 'a', name: 'Dự án A', myRole: 'Owner', members: [] })
+  getProjectDashboard.mockResolvedValue({ tasks: { total: 1, done: 0, completionPercent: 0 }, activeSprint: null })
+  vi.mocked(getTasks).mockResolvedValueOnce([task]).mockResolvedValueOnce([{ ...task, status: 'InProgress', version: 5 }])
+  vi.mocked(updateTaskStatus).mockRejectedValueOnce(new ApiError(409, 'Conflict'))
+  await render('/projects/a')
+  await click('Danh sách việc (Backlog/List)')
+  const select = container.querySelector<HTMLSelectElement>('tbody select')!
+  await act(async () => {
+    select.value = 'Done'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await flush()
+  expect(updateTaskStatus).toHaveBeenCalledOnce()
+  expect(updateTaskStatus).toHaveBeenCalledWith('t1', 'Done', 4)
+  expect(container.textContent).toContain('Công việc đã thay đổi')
+  expect(select.value).toBe('InProgress')
 })

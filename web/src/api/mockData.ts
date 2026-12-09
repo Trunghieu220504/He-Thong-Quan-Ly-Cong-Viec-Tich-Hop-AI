@@ -366,7 +366,7 @@ export const mockService = {
       list = list.filter((t) => t.status === status)
     }
     const start = (page - 1) * pageSize
-    return list.slice(start, start + pageSize)
+    return list.slice(start, start + pageSize).map((task) => ({ ...task, version: task.version ?? 1 }))
   },
 
   updateTask(taskId: string, data: Partial<TaskItem>): TaskItem {
@@ -374,13 +374,18 @@ export const mockService = {
     const task = db.tasks.find((t) => t.id === taskId)
     if (!task) throw new Error('Không tìm thấy công việc')
 
+    const version = task.version ?? 1
+    if (data.version !== undefined && data.version !== version) {
+      throw new ApiError(409, 'Công việc đã được thay đổi.')
+    }
+    task.version = version + 1
     if (data.title !== undefined) task.title = data.title
     if (data.description !== undefined) task.description = data.description
     if (data.priority !== undefined) task.priority = data.priority
     if (data.status !== undefined) task.status = data.status
     if (data.dueDate !== undefined) task.dueDate = data.dueDate
 
-    if (data.assigneeId !== undefined) {
+    if ('assigneeId' in data) {
       task.assigneeId = data.assigneeId
       const project = db.projects.find((p) => p.id === task.projectId)
       const m = project?.members.find((mem) => mem.userId === data.assigneeId)
@@ -402,6 +407,7 @@ export const mockService = {
     }
 
     const newTask: TaskItem = {
+      version: 1,
       id: `task-${Date.now()}`,
       projectId,
       title: data.title,
@@ -437,29 +443,6 @@ export const mockService = {
     db.tasks = db.tasks.filter((item) => item.id !== taskId)
     delete db.risks[taskId]
     saveDB(db)
-  },
-
-  updateTaskStatus(taskId: string, status: TaskItem['status']): void {
-    const db = loadDB()
-    const task = db.tasks.find((t) => t.id === taskId)
-    if (task) {
-      task.status = status
-      task.updatedAt = new Date().toISOString()
-      saveDB(db)
-    }
-  },
-
-  updateTaskAssignee(taskId: string, assigneeId?: string): void {
-    const db = loadDB()
-    const task = db.tasks.find((t) => t.id === taskId)
-    if (task) {
-      task.assigneeId = assigneeId
-      const project = db.projects.find((p) => p.id === task.projectId)
-      const m = project?.members.find((mem) => mem.userId === assigneeId)
-      task.assigneeName = m?.displayName || assigneeId
-      task.updatedAt = new Date().toISOString()
-      saveDB(db)
-    }
   },
 
   addProjectMember(projectId: string, data: { userId: string; role: ProjectDetail['myRole']; displayName?: string }): void {
