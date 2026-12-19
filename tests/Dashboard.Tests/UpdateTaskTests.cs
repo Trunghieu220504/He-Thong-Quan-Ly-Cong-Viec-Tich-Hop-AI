@@ -36,6 +36,6 @@ public class UpdateTaskTests
 
         public Task<UserSummary?> GetUserSummaryAsync(Guid id, CancellationToken ct = default) => Task.FromResult<UserSummary?>(null);
         public void Add(ProjectTask task) => throw new NotSupportedException();
-        public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(Guid projectId, ProjectTaskStatus? status, int page, int pageSize, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(Guid projectId, ProjectTaskStatus? status, TaskPriority? priority, Guid? assigneeId, string? search, DateTime? dueFrom, DateTime? dueTo, string? label, int page, int pageSize, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

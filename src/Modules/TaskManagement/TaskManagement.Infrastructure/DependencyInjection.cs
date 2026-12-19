@@ -22,6 +22,7 @@ public static class DependencyInjection
             npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", TaskManagementDbContext.Schema)));
         services.AddScoped<ITaskModuleApi, TaskModuleApi>();
         services.AddScoped<ITaskRepository, TaskRepository>();
+        services.AddScoped<ITaskCollaborationRepository, TaskCollaborationRepository>();
         services.AddScoped<ITaskManagementUnitOfWork>(sp => sp.GetRequiredService<TaskManagementDbContext>());
         // Cần IStrictIntegrationEventBus (AddInProcessEventBus ở Host) để gửi tức thì sau khi lưu.
         services.AddScoped<IIntegrationEventOutbox, EfIntegrationEventOutbox>();

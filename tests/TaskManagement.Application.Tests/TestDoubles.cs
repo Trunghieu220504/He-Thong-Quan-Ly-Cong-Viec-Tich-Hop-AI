@@ -86,7 +86,8 @@ internal sealed class FakeTaskRepository : ITaskRepository
         Task.FromResult(Tasks.SingleOrDefault(t => t.Id == id && !t.IsDeleted)); // như query filter xóa mềm của EF
     public void Add(ProjectTask task) => Tasks.Add(task);
     public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(
-        Guid projectId, ProjectTaskStatus? status, int page, int pageSize,
+        Guid projectId, ProjectTaskStatus? status, TaskPriority? priority, Guid? assigneeId,
+        string? search, DateTime? dueFrom, DateTime? dueTo, string? label, int page, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }
 

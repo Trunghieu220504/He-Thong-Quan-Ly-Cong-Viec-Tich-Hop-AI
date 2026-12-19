@@ -14,6 +14,8 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
 
     public DbSet<ProjectTask> Tasks => Set<ProjectTask>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<TaskComment> Comments => Set<TaskComment>();
+    public DbSet<TaskAuditEntry> AuditEntries => Set<TaskAuditEntry>();
     internal DbSet<TaskDeadlineReminder> DeadlineReminders => Set<TaskDeadlineReminder>();
 
     internal const string DeadlineReminderKey = "PK_task_deadline_reminders";

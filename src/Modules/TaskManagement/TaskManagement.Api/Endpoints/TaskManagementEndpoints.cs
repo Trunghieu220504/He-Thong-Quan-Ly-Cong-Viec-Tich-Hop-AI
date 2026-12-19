@@ -8,6 +8,7 @@ using SharedKernel;
 using TaskManagement.Application.Tasks.AssignTask;
 using TaskManagement.Application.Tasks.ChangeTaskStatus;
 using TaskManagement.Application.Tasks.CreateTask;
+using TaskManagement.Application.Tasks.Collaboration;
 using TaskManagement.Application.Tasks.DeleteTask;
 using TaskManagement.Application.Tasks.GetProjectTasks;
 using TaskManagement.Application.Tasks.GetTaskById;
@@ -17,10 +18,12 @@ namespace TaskManagement.Api.Endpoints;
 public static class TaskManagementEndpoints
 {
     public sealed record CreateTaskRequest(
-        string Title, string? Description, string Priority, Guid? AssigneeId, DateTime? DueDate, double? EstimatedHours = null, int ProgressPercent = 0);
+        string Title, string? Description, string Priority, Guid? AssigneeId, DateTime? DueDate,
+        double? EstimatedHours = null, int ProgressPercent = 0, string[]? Labels = null);
 
     // Version = phiên bản trong TaskDto mà client đã đọc; lệch với hiện tại thì 409. Bỏ trống thì không kiểm tra.
-    public sealed record UpdateTaskRequest(string Title, string? Description, string Priority, DateTime? DueDate, double? EstimatedHours, int ProgressPercent, int? Version = null);
+    public sealed record UpdateTaskRequest(string Title, string? Description, string Priority, DateTime? DueDate,
+        double? EstimatedHours, int ProgressPercent, int? Version = null, string[]? Labels = null);
 
     public sealed record ChangeTaskStatusRequest(string Status, int? Version = null);
 
@@ -35,7 +38,8 @@ public static class TaskManagementEndpoints
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
             var result = await sender.Send(new CreateTaskCommand(
-                projectId, userId, req.Title, req.Description, req.Priority, req.AssigneeId, req.DueDate, req.EstimatedHours, req.ProgressPercent), ct);
+                projectId, userId, req.Title, req.Description, req.Priority, req.AssigneeId, req.DueDate,
+                req.EstimatedHours, req.ProgressPercent, req.Labels), ct);
             return result.IsSuccess
                 ? Results.Created($"/api/tasks/{result.Value!.Id}", result.Value)
                 : ToProblem(result);
@@ -43,10 +47,12 @@ public static class TaskManagementEndpoints
 
         group.MapGet("/projects/{projectId:guid}/tasks", async (
             Guid projectId, ClaimsPrincipal user, ISender sender, CancellationToken ct,
-            string? status = null, int page = 1, int pageSize = 50) =>
+            string? status = null, string? priority = null, Guid? assigneeId = null, string? search = null,
+            DateTime? dueFrom = null, DateTime? dueTo = null, string? label = null, int page = 1, int pageSize = 50) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
-            var result = await sender.Send(new GetProjectTasksQuery(projectId, userId, status, page, pageSize), ct);
+            var result = await sender.Send(new GetProjectTasksQuery(projectId, userId, status, priority, assigneeId,
+                search, dueFrom, dueTo, label, page, pageSize), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 
@@ -62,6 +68,8 @@ public static class TaskManagementEndpoints
             Guid taskId, ChangeTaskStatusRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            if (req.Version is null)
+                return Results.Problem(detail: "Version là bắt buộc.", statusCode: StatusCodes.Status400BadRequest);
             var result = await sender.Send(new ChangeTaskStatusCommand(taskId, userId, req.Status, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
@@ -70,6 +78,8 @@ public static class TaskManagementEndpoints
             Guid taskId, AssignTaskRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            if (req.Version is null)
+                return Results.Problem(detail: "Version là bắt buộc.", statusCode: StatusCodes.Status400BadRequest);
             var result = await sender.Send(new AssignTaskCommand(taskId, userId, req.AssigneeId, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
@@ -77,8 +87,10 @@ public static class TaskManagementEndpoints
         group.MapPut("/tasks/{taskId:guid}", async (Guid taskId, UpdateTaskRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            if (req.Version is null)
+                return Results.Problem(detail: "Version là bắt buộc.", statusCode: StatusCodes.Status400BadRequest);
             var result = await sender.Send(new UpdateTaskCommand(taskId, userId, req.Title, req.Description,
-                req.Priority, req.DueDate, req.EstimatedHours, req.ProgressPercent, req.Version), ct);
+                req.Priority, req.DueDate, req.EstimatedHours, req.ProgressPercent, req.Version, req.Labels), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 
@@ -90,8 +102,52 @@ public static class TaskManagementEndpoints
             var result = await sender.Send(new DeleteTaskCommand(taskId, userId), ct);
             return result.IsSuccess ? Results.NoContent() : ToProblem(result);
         });
+
+        group.MapGet("/tasks/{taskId:guid}/comments", async (
+            Guid taskId, ClaimsPrincipal user, ISender sender, CancellationToken ct,
+            int page = 1, int pageSize = 50) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new GetTaskCommentsQuery(taskId, userId, page, pageSize), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
+
+        group.MapPost("/tasks/{taskId:guid}/comments", async (
+            Guid taskId, CreateCommentRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new CreateTaskCommentCommand(taskId, userId, req.Body), ct);
+            return result.IsSuccess ? Results.Created($"/api/comments/{result.Value!.Id}", result.Value) : ToProblem(result);
+        });
+
+        group.MapPut("/comments/{commentId:guid}", async (
+            Guid commentId, CreateCommentRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new UpdateTaskCommentCommand(commentId, userId, req.Body), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
+
+        group.MapDelete("/comments/{commentId:guid}", async (
+            Guid commentId, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new DeleteTaskCommentCommand(commentId, userId), ct);
+            return result.IsSuccess ? Results.NoContent() : ToProblem(result);
+        });
+
+        group.MapGet("/tasks/{taskId:guid}/audit", async (
+            Guid taskId, ClaimsPrincipal user, ISender sender, CancellationToken ct,
+            int page = 1, int pageSize = 50) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new GetTaskAuditQuery(taskId, userId, page, pageSize), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
         return app;
     }
+
+    public sealed record CreateCommentRequest(string Body);
 
     private static bool TryGetUserId(ClaimsPrincipal user, out Guid userId) =>
         Guid.TryParse(user.FindFirstValue("sub"), out userId);

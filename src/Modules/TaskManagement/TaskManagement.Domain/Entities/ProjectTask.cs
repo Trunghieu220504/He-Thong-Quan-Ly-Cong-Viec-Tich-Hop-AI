@@ -18,6 +18,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
     public DateTime? DueDate { get; private set; }
     public double? EstimatedHours { get; private set; }
     public int ProgressPercent { get; private set; }
+    public string LabelsCsv { get; private set; } = string.Empty;
     public Guid CreatedBy { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
@@ -43,7 +44,8 @@ public sealed class ProjectTask : AggregateRoot<Guid>
         TaskPriority priority,
         Guid? assigneeId,
         DateTime? dueDate,
-        Guid createdBy, double? estimatedHours = null, int progressPercent = 0)
+        Guid createdBy, double? estimatedHours = null, int progressPercent = 0,
+        IReadOnlyCollection<string>? labels = null)
     {
         if (projectId == Guid.Empty)
             return Result<ProjectTask>.Failure("ProjectId không hợp lệ.");
@@ -77,7 +79,8 @@ public sealed class ProjectTask : AggregateRoot<Guid>
             AssigneeId = assigneeId,
             DueDate = NormalizeToUtc(dueDate),
             CreatedBy = createdBy,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            LabelsCsv = NormalizeLabels(labels)
         };
 
         var updated = task.Update(title, description, priority, dueDate, estimatedHours, progressPercent);
@@ -97,7 +100,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
             : Result.Success();
 
     public Result Update(string title, string? description, TaskPriority priority, DateTime? dueDate,
-        double? estimatedHours, int progressPercent)
+        double? estimatedHours, int progressPercent, IReadOnlyCollection<string>? labels = null)
     {
         if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > TitleMaxLength)
             return Result.ValidationFailure("Tiêu đề không hợp lệ.");
@@ -113,8 +116,25 @@ public sealed class ProjectTask : AggregateRoot<Guid>
         DueDate = NormalizeToUtc(dueDate);
         EstimatedHours = estimatedHours;
         ProgressPercent = Status == ProjectTaskStatus.Done ? 100 : progressPercent;
+        if (labels is not null) LabelsCsv = NormalizeLabels(labels);
         MarkModified();
         return Result.Success();
+    }
+
+    public IReadOnlyList<string> Labels => LabelsCsv
+        .Trim(',')
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static string NormalizeLabels(IEnumerable<string>? labels)
+    {
+        if (labels is null) return string.Empty;
+        var values = labels
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim().ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToArray();
+        return values.Length == 0 ? string.Empty : $",{string.Join(',', values)},";
     }
 
     public Result ChangeStatus(ProjectTaskStatus status)
