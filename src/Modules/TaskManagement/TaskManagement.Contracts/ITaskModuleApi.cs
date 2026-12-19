@@ -13,6 +13,9 @@ public interface ITaskModuleApi
     Task<ProjectTaskStats> GetProjectStatsAsync(Guid projectId, DateTime utcNow, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<TaskSummary>> GetProjectTasksAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    async Task<bool> HasAssignedTasksAsync(Guid projectId, Guid assigneeId, CancellationToken cancellationToken = default) =>
+        (await GetProjectTasksAsync(projectId, cancellationToken)).Any(task => task.AssigneeId == assigneeId);
     /// <summary>Lấy thông tin tóm tắt của task; null nếu không tồn tại.</summary>
     Task<TaskSummary?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default);
 

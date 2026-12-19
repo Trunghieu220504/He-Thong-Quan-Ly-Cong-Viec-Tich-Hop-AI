@@ -12,6 +12,9 @@ public interface IIdentityModuleApi
     /// <summary>Lấy thông tin hiển thị cơ bản của user; null nếu không tồn tại.</summary>
     Task<UserSummary?> GetUserSummaryAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    Task<Guid?> FindUserIdByEmailAsync(string email, CancellationToken cancellationToken = default) =>
+        Task.FromResult<Guid?>(null);
+
     /// <summary>Đọc người dùng theo lô, bỏ qua ID không tồn tại hoặc trùng.</summary>
     Task<IReadOnlyDictionary<Guid, UserSummary>> GetUserSummariesAsync(
         IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);

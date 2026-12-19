@@ -2,6 +2,7 @@ using EventBus;
 using Notifications.Application.Abstractions;
 using Notifications.Contracts;
 using Notifications.Domain.Entities;
+using Projects.Contracts;
 using TaskManagement.Contracts.Events;
 
 namespace Notifications.Application.EventHandlers;
@@ -9,11 +10,15 @@ namespace Notifications.Application.EventHandlers;
 public sealed class TaskDueSoonNotificationHandler(
     INotificationRepository repository,
     INotificationRealtimePusher realtimePusher,
-    INotificationEmailSender emailSender) : IIntegrationEventHandler<TaskDueSoonIntegrationEvent>
+    INotificationEmailSender emailSender,
+    IProjectsModuleApi? projects = null) : IIntegrationEventHandler<TaskDueSoonIntegrationEvent>
 {
     public async Task Handle(TaskDueSoonIntegrationEvent @event, CancellationToken ct = default)
     {
         if (@event.AssigneeId is not { } recipientId)
+            return;
+        if (projects is not null && (!await projects.IsProjectActiveAsync(@event.ProjectId, ct)
+            || await projects.GetMemberRoleAsync(@event.ProjectId, recipientId, ct) is null))
             return;
 
         var notification = Notification.Create(

@@ -8,4 +8,5 @@ public interface ISprintRepository
     Task<IReadOnlyList<Sprint>> GetByProjectIdAsync(Guid projectId, CancellationToken cancellationToken = default);
     Task<bool> HasActiveSprintAsync(Guid projectId, CancellationToken cancellationToken = default);
     void Add(Sprint sprint);
+    void Remove(Sprint sprint);
 }

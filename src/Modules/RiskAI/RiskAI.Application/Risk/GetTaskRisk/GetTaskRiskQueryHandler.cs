@@ -28,6 +28,8 @@ public sealed class GetTaskRiskQueryHandler(
         var role = await projects.GetMemberRoleAsync(task.ProjectId, request.UserId, cancellationToken);
         if (role is null)
             return Result<TaskRiskDto>.Forbidden("Bạn không phải thành viên của dự án này.");
+        if (!await projects.IsProjectActiveAsync(task.ProjectId, cancellationToken))
+            return Result<TaskRiskDto>.Conflict("Dự án đã lưu trữ.");
 
         var features = new RiskAiRequest(
             TaskId: task.Id,

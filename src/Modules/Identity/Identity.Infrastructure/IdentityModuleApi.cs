@@ -1,7 +1,9 @@
 using Identity.Application.Abstractions;
 using Identity.Contracts;
+using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using SharedKernel;
 
 namespace Identity.Infrastructure;
 
@@ -9,6 +11,14 @@ internal sealed class IdentityModuleApi(IUserRepository users, IdentityDbContext
 {
     public async Task<bool> UserExistsAsync(Guid userId, CancellationToken cancellationToken = default) =>
         await users.GetByIdAsync(userId, cancellationToken) is not null;
+
+    public async Task<Guid?> FindUserIdByEmailAsync(string email, CancellationToken cancellationToken = default)
+    {
+        Email normalized;
+        try { normalized = Email.Create(email); }
+        catch (DomainException) { return null; }
+        return (await users.GetByEmailAsync(normalized, cancellationToken))?.Id;
+    }
 
     public async Task<IReadOnlyDictionary<Guid, UserSummary>> GetUserSummariesAsync(
         IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)

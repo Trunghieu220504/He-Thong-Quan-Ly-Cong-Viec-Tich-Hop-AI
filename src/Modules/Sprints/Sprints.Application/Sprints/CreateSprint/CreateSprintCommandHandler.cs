@@ -26,6 +26,8 @@ public sealed class CreateSprintCommandHandler(
         var role = await projects.GetMemberRoleAsync(request.ProjectId, request.ActorId, cancellationToken);
         if (!SprintAuthorization.IsOwnerOrAdmin(role))
             return Result<Guid>.Forbidden("Chỉ Owner hoặc Admin của dự án mới được tạo sprint.");
+        if (!await projects.IsProjectActiveAsync(request.ProjectId, cancellationToken))
+            return Result<Guid>.Conflict("Dự án đã lưu trữ.");
 
         var created = Sprint.Create(request.ProjectId, request.Name, request.Goal, request.StartDate, request.EndDate);
         if (created.IsFailure)

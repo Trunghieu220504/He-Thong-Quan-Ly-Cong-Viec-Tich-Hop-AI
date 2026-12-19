@@ -23,4 +23,7 @@ internal sealed class ProjectsModuleApi(ProjectsDbContext db) : IProjectsModuleA
 
     public Task<bool> ProjectExistsAsync(Guid projectId, CancellationToken ct = default) =>
         db.Projects.AsNoTracking().AnyAsync(p => p.Id == projectId, ct);
+
+    public Task<bool> IsProjectActiveAsync(Guid projectId, CancellationToken ct = default) =>
+        db.Projects.AsNoTracking().AnyAsync(p => p.Id == projectId && p.ArchivedAt == null, ct);
 }

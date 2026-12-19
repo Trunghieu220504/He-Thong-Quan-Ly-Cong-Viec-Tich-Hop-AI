@@ -20,6 +20,8 @@ public sealed class StartSprintCommandHandler(
         var role = await projects.GetMemberRoleAsync(sprint.ProjectId, request.ActorId, cancellationToken);
         if (!SprintAuthorization.IsOwnerOrAdmin(role))
             return Result.Forbidden("Chỉ Owner hoặc Admin của dự án mới được bắt đầu sprint.");
+        if (!await projects.IsProjectActiveAsync(sprint.ProjectId, cancellationToken))
+            return Result.Conflict("Dự án đã lưu trữ.");
 
         if (await sprints.HasActiveSprintAsync(sprint.ProjectId, cancellationToken))
             return Result.Conflict("Dự án đã có sprint đang hoạt động.");

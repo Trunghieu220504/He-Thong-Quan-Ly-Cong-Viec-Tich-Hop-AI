@@ -31,6 +31,7 @@ public sealed class GetProjectByIdQueryHandler(IProjectRepository projects, IIde
 
         return Result<ProjectDetailDto>.Success(new ProjectDetailDto(
             project.Id, project.Name, project.Description, project.OwnerId,
-            me.Role.ToString(), project.CreatedAt, project.UpdatedAt, memberDtos));
+            me.Role.ToString(), project.CreatedAt, project.UpdatedAt, memberDtos,
+            project.StartDate, project.EndDate, project.ArchivedAt));
     }
 }

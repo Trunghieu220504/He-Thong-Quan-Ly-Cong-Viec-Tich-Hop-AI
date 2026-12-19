@@ -1,6 +1,7 @@
 using Infrastructure.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Projects.Contracts;
 using TaskManagement.Contracts;
 using TaskManagement.Contracts.Events;
 using TaskManagement.Infrastructure.Persistence;
@@ -8,7 +9,7 @@ using DomainStatus = TaskManagement.Domain.Enums.ProjectTaskStatus;
 
 namespace TaskManagement.Infrastructure;
 
-internal sealed class TaskModuleApi(TaskManagementDbContext db) : ITaskModuleApi
+internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleApi? projects = null) : ITaskModuleApi
 {
     public async Task<ProjectTaskStats> GetProjectStatsAsync(
         Guid projectId, DateTime utcNow, CancellationToken cancellationToken = default)
@@ -69,6 +70,9 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db) : ITaskModuleApi
             t.AssigneeId, t.EstimatedHours, t.ProgressPercent)).ToArray();
     }
 
+    public Task<bool> HasAssignedTasksAsync(Guid projectId, Guid assigneeId, CancellationToken cancellationToken = default) =>
+        db.Tasks.AnyAsync(task => task.ProjectId == projectId && task.AssigneeId == assigneeId, cancellationToken);
+
     public async Task<int> QueueDueSoonRemindersAsync(DateTime utcNow, CancellationToken cancellationToken = default)
     {
         var through = utcNow.AddHours(24);
@@ -80,8 +84,19 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db) : ITaskModuleApi
             .ToListAsync(cancellationToken);
 
         var queued = 0;
+        var activeProjects = new Dictionary<Guid, bool>();
         foreach (var task in candidates)
         {
+            if (projects is not null)
+            {
+                if (!activeProjects.TryGetValue(task.ProjectId, out var active))
+                {
+                    active = await projects.IsProjectActiveAsync(task.ProjectId, cancellationToken);
+                    activeProjects.Add(task.ProjectId, active);
+                }
+                if (!active) continue;
+            }
+
             var reminder = new TaskDeadlineReminder(task.Id, day);
             var @event = new TaskDueSoonIntegrationEvent(
                 Guid.NewGuid(), utcNow, task.Id, task.ProjectId, task.Title, task.AssigneeId,

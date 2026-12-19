@@ -3,6 +3,7 @@ using Identity.Contracts;
 using Notifications.Application.Abstractions;
 using Notifications.Contracts;
 using Notifications.Domain.Entities;
+using Projects.Contracts;
 using TaskManagement.Contracts.Events;
 
 namespace Notifications.Application.EventHandlers;
@@ -11,7 +12,8 @@ public sealed class TaskAssignedNotificationHandler(
     INotificationRepository repository,
     IIdentityModuleApi identityApi,
     INotificationRealtimePusher realtimePusher,
-    INotificationEmailSender emailSender)
+    INotificationEmailSender emailSender,
+    IProjectsModuleApi? projects = null)
     : IIntegrationEventHandler<TaskAssignedIntegrationEvent>
 {
     public async Task Handle(TaskAssignedIntegrationEvent @event, CancellationToken ct = default)
@@ -20,6 +22,9 @@ public sealed class TaskAssignedNotificationHandler(
             return;
 
         var recipientId = @event.AssigneeId.Value;
+        if (projects is not null && (!await projects.IsProjectActiveAsync(@event.ProjectId, ct)
+            || await projects.GetMemberRoleAsync(@event.ProjectId, recipientId, ct) is null))
+            return;
         var actor = await identityApi.GetUserSummaryAsync(@event.ChangedBy, ct);
         var actorName = string.IsNullOrWhiteSpace(actor?.DisplayName) ? "Đồng đội" : actor.DisplayName;
 
@@ -62,7 +67,8 @@ public sealed class TaskAssignedNotificationHandler(
 public sealed class TaskStatusChangedNotificationHandler(
     INotificationRepository repository,
     IIdentityModuleApi identityApi,
-    INotificationRealtimePusher realtimePusher)
+    INotificationRealtimePusher realtimePusher,
+    IProjectsModuleApi? projects = null)
     : IIntegrationEventHandler<TaskStatusChangedIntegrationEvent>
 {
     public async Task Handle(TaskStatusChangedIntegrationEvent @event, CancellationToken ct = default)
@@ -75,12 +81,17 @@ public sealed class TaskStatusChangedNotificationHandler(
 
         if (recipients.Count == 0)
             return;
+        if (projects is not null && !await projects.IsProjectActiveAsync(@event.ProjectId, ct))
+            return;
 
         var actor = await identityApi.GetUserSummaryAsync(@event.ChangedBy, ct);
         var actorName = string.IsNullOrWhiteSpace(actor?.DisplayName) ? "Đồng đội" : actor.DisplayName;
 
         foreach (var recipientId in recipients)
         {
+            if (projects is not null && await projects.GetMemberRoleAsync(@event.ProjectId, recipientId, ct) is null)
+                continue;
+
             var notification = Notification.Create(
                 @event.EventId,
                 recipientId,

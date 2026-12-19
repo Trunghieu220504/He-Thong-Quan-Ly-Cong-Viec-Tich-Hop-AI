@@ -20,6 +20,8 @@ public sealed class CompleteSprintCommandHandler(
         var role = await projects.GetMemberRoleAsync(sprint.ProjectId, request.ActorId, cancellationToken);
         if (!SprintAuthorization.IsOwnerOrAdmin(role))
             return Result.Forbidden("Chỉ Owner hoặc Admin của dự án mới được hoàn tất sprint.");
+        if (!await projects.IsProjectActiveAsync(sprint.ProjectId, cancellationToken))
+            return Result.Conflict("Dự án đã lưu trữ.");
 
         var completed = sprint.Complete();
         if (completed.IsFailure)

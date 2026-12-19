@@ -26,32 +26,49 @@ public sealed class Sprint : AggregateRoot<Guid>
         DateTime? startDate,
         DateTime? endDate)
     {
-        startDate = ToUtc(startDate);
-        endDate = ToUtc(endDate);
-
         if (projectId == Guid.Empty)
             return Result<Sprint>.ValidationFailure("ProjectId không hợp lệ.");
 
-        if (string.IsNullOrWhiteSpace(name))
-            return Result<Sprint>.ValidationFailure("Tên sprint không được để trống.");
-
-        if (name.Trim().Length > 200)
-            return Result<Sprint>.ValidationFailure("Tên sprint không được vượt quá 200 ký tự.");
-
-        if (startDate.HasValue && endDate.HasValue && endDate.Value <= startDate.Value)
-            return Result<Sprint>.ValidationFailure("Ngày kết thúc phải sau ngày bắt đầu.");
-
-        return Result<Sprint>.Success(new Sprint
+        var sprint = new Sprint
         {
             Id = Guid.NewGuid(),
             ProjectId = projectId,
-            Name = name.Trim(),
-            Goal = goal?.Trim(),
-            StartDate = startDate,
-            EndDate = endDate,
             Status = SprintStatus.Planned,
             CreatedAt = DateTime.UtcNow
-        });
+        };
+        var result = sprint.SetDetails(name, goal, startDate, endDate);
+        return result.IsSuccess ? Result<Sprint>.Success(sprint) : Result<Sprint>.ValidationFailure(result.Error!);
+    }
+
+    public Result Update(string name, string? goal, DateTime? startDate, DateTime? endDate)
+    {
+        if (Status != SprintStatus.Planned)
+            return Result.Conflict("Chỉ có thể sửa sprint đang ở trạng thái Planned.");
+
+        var result = SetDetails(name, goal, startDate, endDate);
+        if (result.IsSuccess) UpdatedAt = DateTime.UtcNow;
+        return result;
+    }
+
+    private Result SetDetails(string name, string? goal, DateTime? startDate, DateTime? endDate)
+    {
+        startDate = ToUtc(startDate);
+        endDate = ToUtc(endDate);
+
+        if (string.IsNullOrWhiteSpace(name))
+            return Result.ValidationFailure("Tên sprint không được để trống.");
+        if (name.Trim().Length > 200)
+            return Result.ValidationFailure("Tên sprint không được vượt quá 200 ký tự.");
+        if (goal?.Trim().Length > 2000)
+            return Result.ValidationFailure("Mục tiêu sprint không được vượt quá 2000 ký tự.");
+        if (startDate.HasValue && endDate.HasValue && endDate.Value <= startDate.Value)
+            return Result.ValidationFailure("Ngày kết thúc phải sau ngày bắt đầu.");
+
+        Name = name.Trim();
+        Goal = goal?.Trim();
+        StartDate = startDate;
+        EndDate = endDate;
+        return Result.Success();
     }
 
     // Npgsql chỉ ghi DateTime Kind=Utc vào timestamptz: Local đổi sang UTC, Unspecified coi là UTC.

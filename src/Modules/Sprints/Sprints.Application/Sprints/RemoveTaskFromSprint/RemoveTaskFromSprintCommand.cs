@@ -2,6 +2,8 @@ using Application.Abstractions.CQRS;
 using Projects.Contracts;
 using SharedKernel;
 using Sprints.Application.Abstractions;
+using Sprints.Domain.Enums;
+using TaskManagement.Contracts;
 
 namespace Sprints.Application.Sprints.RemoveTaskFromSprint;
 
@@ -9,6 +11,7 @@ public sealed record RemoveTaskFromSprintCommand(Guid SprintId, Guid ActorId, Gu
 
 public sealed class RemoveTaskFromSprintCommandHandler(
     IProjectsModuleApi projects,
+    ITaskModuleApi tasks,
     ISprintRepository sprints,
     ISprintsUnitOfWork unitOfWork) : ICommandHandler<RemoveTaskFromSprintCommand, Result>
 {
@@ -21,8 +24,17 @@ public sealed class RemoveTaskFromSprintCommandHandler(
         var role = await projects.GetMemberRoleAsync(sprint.ProjectId, request.ActorId, cancellationToken);
         if (!SprintAuthorization.IsOwnerOrAdmin(role))
             return Result.Forbidden("Chỉ Owner hoặc Admin của dự án mới được gỡ task khỏi sprint.");
+        if (!await projects.IsProjectActiveAsync(sprint.ProjectId, cancellationToken))
+            return Result.Conflict("Dự án đã lưu trữ.");
 
-        // Existing sprint links can be removed even after the task has been soft-deleted.
+        if (sprint.Status == SprintStatus.Completed)
+            return Result.Conflict("Không thể gỡ task khỏi sprint đã hoàn tất.");
+        var task = await tasks.GetTaskAsync(request.TaskId, cancellationToken);
+        if (task is null)
+            return Result.NotFound("Không tìm thấy task.");
+        if (task.ProjectId != sprint.ProjectId)
+            return Result.ValidationFailure("Task phải thuộc cùng dự án với sprint.");
+
         var removed = sprint.RemoveTask(request.TaskId);
         if (removed.IsFailure)
             return removed;

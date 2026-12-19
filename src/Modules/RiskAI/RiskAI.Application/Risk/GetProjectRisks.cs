@@ -16,6 +16,8 @@ public sealed class GetProjectRisksQueryHandler(IProjectsModuleApi projects, ITa
             return Result<ProjectRisksDto>.NotFound("Không tìm thấy dự án.");
         if (await projects.GetMemberRoleAsync(request.ProjectId, request.UserId, ct) is null)
             return Result<ProjectRisksDto>.Forbidden("Bạn không phải thành viên của dự án này.");
+        if (!await projects.IsProjectActiveAsync(request.ProjectId, ct))
+            return Result<ProjectRisksDto>.Conflict("Dự án đã lưu trữ.");
         var rows = await tasks.GetProjectTasksAsync(request.ProjectId, ct);
         var now = clock.GetUtcNow();
         var results = new TaskRiskDto[rows.Count];

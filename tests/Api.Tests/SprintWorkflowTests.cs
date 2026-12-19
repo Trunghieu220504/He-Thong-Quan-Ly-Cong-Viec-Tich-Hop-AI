@@ -41,6 +41,8 @@ public sealed class SprintWorkflowTests
         await AttachAsync(owner, links, taskId);
         await AttachAsync(owner, links, deletedId);
         Assert.Equal(2, await RemainingAsync(owner, sprintBase));
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PutAsJsonAsync(sprintBase, new { name = "Unauthorized" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync(sprintBase, new { name = "Updated" })).StatusCode);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.DeleteAsync($"{links}/{taskId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await member.DeleteAsync($"{links}/{taskId}")).StatusCode);
@@ -50,14 +52,32 @@ public sealed class SprintWorkflowTests
         Assert.Equal(1, await RemainingAsync(owner, sprintBase));
 
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"{sprintBase}/start", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PutAsJsonAsync(sprintBase, new { name = "Active" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.DeleteAsync(sprintBase)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/tasks/{deletedId}")).StatusCode);
         Assert.Equal(0, await RemainingAsync(owner, sprintBase));
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{links}/{deletedId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.DeleteAsync($"{links}/{deletedId}")).StatusCode);
 
         await AttachAsync(owner, links, taskId);
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"{sprintBase}/complete", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await owner.DeleteAsync($"{links}/{taskId}")).StatusCode);
         Assert.Equal(1, await RemainingAsync(owner, sprintBase));
+
+        var plannedId = await CreateAsync(owner, sprintPath, new { name = "Planned" });
+        await AttachAsync(owner, $"/api/sprints/{plannedId}/tasks", taskId);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/sprints/{plannedId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/tasks/{taskId}")).StatusCode);
+
+        if (api.UsesPostgres)
+        {
+            var first = await CreateAsync(owner, sprintPath, new { name = "Round 1" });
+            var second = await CreateAsync(owner, sprintPath, new { name = "Round 2" });
+            var starts = await Task.WhenAll(
+                owner.PostAsync($"/api/sprints/{first}/start", null),
+                owner.PostAsync($"/api/sprints/{second}/start", null));
+            Assert.Single(starts, response => response.StatusCode == HttpStatusCode.OK);
+            Assert.Single(starts, response => response.StatusCode == HttpStatusCode.Conflict);
+        }
     }
 
     private static async Task AttachAsync(HttpClient client, string path, Guid taskId)

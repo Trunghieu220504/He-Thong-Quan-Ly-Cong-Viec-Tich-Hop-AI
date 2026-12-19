@@ -22,6 +22,8 @@ public sealed class AddTaskToSprintCommandHandler(
         var role = await projects.GetMemberRoleAsync(sprint.ProjectId, request.ActorId, cancellationToken);
         if (!SprintAuthorization.IsOwnerOrAdmin(role))
             return Result.Forbidden("Chỉ Owner hoặc Admin của dự án mới được thêm task vào sprint.");
+        if (!await projects.IsProjectActiveAsync(sprint.ProjectId, cancellationToken))
+            return Result.Conflict("Dự án đã lưu trữ.");
 
         var task = await tasks.GetTaskAsync(request.TaskId, cancellationToken);
         if (task is null)

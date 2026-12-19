@@ -9,7 +9,9 @@ public sealed class AddMemberCommandValidator : AbstractValidator<AddMemberComma
     {
         RuleFor(x => x.ProjectId).NotEmpty();
         RuleFor(x => x.ActorId).NotEmpty();
-        RuleFor(x => x.UserId).NotEmpty();
+        RuleFor(x => x).Must(x => (x.UserId.HasValue && x.UserId != Guid.Empty) != !string.IsNullOrWhiteSpace(x.Email))
+            .WithMessage("Cung cấp đúng một giá trị UserId hoặc email.");
+        RuleFor(x => x.Email).MaximumLength(254).EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email));
         RuleFor(x => x.Role)
             .Must(r => TryParseAssignableRole(r, out _))
             .WithMessage("Vai trò không hợp lệ. Chỉ chấp nhận: Admin, Member, Viewer.");
