@@ -21,15 +21,20 @@ internal sealed class WorkflowApiFactory : WebApplicationFactory<Program>
 {
     private readonly List<SqliteConnection> _connections = [];
     private readonly string? _postgres = CreateTestConnectionString();
+    private readonly Uri? _aiService;
     public bool UsesPostgres => _postgres is not null;
     public string? MailHogUrl { get; } = Environment.GetEnvironmentVariable("WORKFLOW_TEST_MAILHOG_URL");
 
-    public WorkflowApiFactory() => UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+    public WorkflowApiFactory(Uri? aiService = null)
+    {
+        _aiService = aiService;
+        UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+    }
 
     protected override IHost CreateHost(IHostBuilder builder)
     {
         // Minimal hosting reads the JWT and database settings before Build().
-        builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["Jwt:SecretKey"] = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
             ["ConnectionStrings:Default"] = _postgres ?? "Host=unused",
@@ -39,7 +44,14 @@ internal sealed class WorkflowApiFactory : WebApplicationFactory<Program>
             ["TaskDeadlineScan:Enabled"] = "false",
             ["Smtp:Host"] = "127.0.0.1",
             ["Smtp:Port"] = Environment.GetEnvironmentVariable("WORKFLOW_TEST_SMTP_PORT") ?? "1"
-        }));
+        };
+        if (_aiService is not null)
+        {
+            settings["AiService:BaseUrl"] = _aiService.AbsoluteUri;
+            settings["AiService:TimeoutSeconds"] = "1";
+        }
+
+        builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection(settings));
         return base.CreateHost(builder);
     }
 
