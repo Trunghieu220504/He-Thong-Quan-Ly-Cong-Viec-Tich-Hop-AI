@@ -17,7 +17,7 @@ using TaskManagement.Infrastructure.Persistence;
 
 namespace Api.Tests;
 
-internal sealed class WorkflowApiFactory : WebApplicationFactory<Program>
+internal class WorkflowApiFactory : WebApplicationFactory<Program>
 {
     private readonly List<SqliteConnection> _connections = [];
     private readonly string? _postgres = CreateTestConnectionString();
