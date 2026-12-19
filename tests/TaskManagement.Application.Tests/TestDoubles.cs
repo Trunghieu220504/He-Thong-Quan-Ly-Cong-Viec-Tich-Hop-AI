@@ -97,7 +97,20 @@ internal sealed class FakeTaskRepository : ITaskRepository
     public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(
         Guid projectId, ProjectTaskStatus? status, TaskPriority? priority, Guid? assigneeId,
         string? search, DateTime? dueFrom, DateTime? dueTo, string? label, int page, int pageSize,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        var matching = Tasks.Where(task => task.ProjectId == projectId && !task.IsDeleted
+            && (status is null || task.Status == status)
+            && (priority is null || task.Priority == priority)
+            && (assigneeId is null || task.AssigneeId == assigneeId)
+            && (string.IsNullOrWhiteSpace(search) || task.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || task.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
+            && (dueFrom is null || task.DueDate >= dueFrom)
+            && (dueTo is null || task.DueDate <= dueTo)
+            && (string.IsNullOrWhiteSpace(label) || task.Labels.Contains(label, StringComparer.OrdinalIgnoreCase))).ToArray();
+        return Task.FromResult<(IReadOnlyList<ProjectTask>, int)>((matching.Skip((page - 1) * pageSize)
+            .Take(pageSize).ToArray(), matching.Length));
+    }
 }
 
 internal sealed class FakeTaskUnitOfWork : ITaskManagementUnitOfWork

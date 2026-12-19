@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,4 +26,6 @@ class PredictDelayResponse(BaseModel):
     risk: RiskLevel
     probability: float = Field(ge=0, le=1, description="Xác suất mô hình gán cho mức rủi ro trả về")
     model_version: str = Field(description="Phiên bản mô hình")
+    data_source: str
+    predicted_at_utc: datetime
     top_factors: list[RiskFactor] = Field(default_factory=list)

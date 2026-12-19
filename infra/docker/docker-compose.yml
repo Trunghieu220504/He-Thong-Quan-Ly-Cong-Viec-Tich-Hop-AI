@@ -13,7 +13,9 @@ services:
       timeout: 5s
       retries: 5
   ai-service:
-    build: ../../ai-service
+    build:
+      context: ../../ai-service
+      target: development
     ports: ["8000:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
@@ -44,7 +46,7 @@ services:
       postgres:
         condition: service_healthy
       ai-service:
-        condition: service_healthy
+        condition: service_started
   web:
     build:
       context: ../../web

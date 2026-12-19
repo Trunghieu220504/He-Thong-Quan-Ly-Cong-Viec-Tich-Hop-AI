@@ -38,7 +38,7 @@ public sealed class GetTaskRiskQueryHandler(
         try
         {
             var prediction = await riskAi.PredictAsync(features, cancellationToken);
-            return Result<TaskRiskDto>.Success(new TaskRiskDto(task.Id, prediction.Risk, Source, prediction.TopFactors));
+            return Result<TaskRiskDto>.Success(TaskRiskDto.FromPrediction(prediction, Source));
         }
         catch (RiskAiUnavailableException ex)
         {
