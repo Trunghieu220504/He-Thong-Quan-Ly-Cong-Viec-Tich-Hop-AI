@@ -3,6 +3,10 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\Dashboard.Application\Dashboard.Application.csproj" />
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <!-- Noto Sans v2.015, static TrueType from the official release. See Reports/Fonts/OFL.txt. -->
+    <EmbeddedResource Include="Reports/Fonts/NotoSans-Regular.ttf" LogicalName="Dashboard.Reports.NotoSans-Regular.ttf" />
+    <None Update="Reports/Fonts/OFL.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

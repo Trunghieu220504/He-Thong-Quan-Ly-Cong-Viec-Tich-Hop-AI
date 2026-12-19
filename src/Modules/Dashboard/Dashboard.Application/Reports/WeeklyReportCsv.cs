@@ -4,7 +4,16 @@ using System.Text;
 namespace Dashboard.Application.Reports;
 
 public sealed record WeeklyReportTaskRow(Guid Id, Guid? ParentId, string Title, string? Assignee,
-    string Status, DateTimeOffset? DueAt, double? EstimatedHours, double? ProgressPercent, string? Risk);
+    string Status, DateTimeOffset? DueAt, double? EstimatedHours, double? ProgressPercent, string? Risk)
+{
+    public IReadOnlyList<string?> ToCells(WeeklyReportPeriod period, string deadlineFormat = "yyyy-MM-dd'T'HH:mm:sszzz")
+    {
+        var deadline = DueAt is { } due ? TimeZoneInfo.ConvertTime(due, period.TimeZone) : (DateTimeOffset?)null;
+        return [Id.ToString(), ParentId?.ToString(), Title, Assignee, Status,
+            deadline?.ToString(deadlineFormat, CultureInfo.InvariantCulture),
+            EstimatedHours?.ToString(CultureInfo.InvariantCulture), ProgressPercent?.ToString(CultureInfo.InvariantCulture), Risk];
+    }
+}
 
 public static class WeeklyReportCsv
 {
@@ -21,11 +30,8 @@ public static class WeeklyReportCsv
 
         await foreach (var row in rows.WithCancellation(cancellationToken))
         {
-            var deadline = row.DueAt is { } due ? TimeZoneInfo.ConvertTime(due, period.TimeZone) : (DateTimeOffset?)null;
-            var line = string.Join(',', row.Id.ToString(), row.ParentId?.ToString(), EncodeText(row.Title),
-                EncodeText(row.Assignee), EncodeText(row.Status), deadline?.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture),
-                row.EstimatedHours?.ToString(CultureInfo.InvariantCulture),
-                row.ProgressPercent?.ToString(CultureInfo.InvariantCulture), EncodeText(row.Risk));
+            var cells = row.ToCells(period);
+            var line = string.Join(',', cells.Select((value, column) => column is 2 or 3 or 4 or 8 ? EncodeText(value) : value));
             await writer.WriteLineAsync(line.AsMemory(), cancellationToken);
         }
 
