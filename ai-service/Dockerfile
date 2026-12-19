@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -10,12 +10,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
-COPY scripts ./scripts
-
-# Huấn luyện mô hình ngay lúc build (dữ liệu mô phỏng, seed cố định); không đạt cổng chất lượng thì build dừng
-RUN python scripts/train.py --output "$MODEL_PATH"
-
-RUN useradd --create-home appuser
+RUN useradd --create-home appuser && install -d -o appuser -g appuser /app/models
 USER appuser
 
 EXPOSE 8000
@@ -25,3 +20,12 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')" || exit 1
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Explicitly selected by local/CI Compose for disposable simulated data.
+FROM base AS development
+COPY scripts ./scripts
+RUN python scripts/train.py --output "$MODEL_PATH"
+
+# Mount an approved model at MODEL_PATH and pass its expected MODEL_SHA256.
+FROM base AS deployment
+ENV MODEL_REQUIRE_APPROVED=1
