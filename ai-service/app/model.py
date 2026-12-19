@@ -48,21 +48,24 @@ class RiskModel:
         self.metrics: dict = payload.get("metrics", {})
         self.trained_at_utc: str | None = payload.get("trained_at_utc")
         self.data_source: str = self.metrics.get("data", "unknown")
+        self.high_threshold = float(payload.get("high_threshold", 0.5))
+        if not 0 < self.high_threshold < 1:
+            raise ValueError("Ngưỡng rủi ro cao không hợp lệ.")
         self._ge_medium = payload["models"]["ge_medium"]
         self._ge_high = payload["models"]["ge_high"]
 
-    def _cumulative_probabilities(self, rows: list[list[float]]) -> tuple[np.ndarray, np.ndarray]:
+    def cumulative_probabilities(self, rows: list[list[float]] | np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         x = np.asarray(rows, dtype=float)
         p_medium = self._ge_medium.predict_proba(x)[:, 1]
         return p_medium, np.minimum(self._ge_high.predict_proba(x)[:, 1], p_medium)
 
     def predict_many(self, rows: list[list[float]]) -> list[Prediction]:
-        p_medium, p_high = self._cumulative_probabilities(rows)
+        p_medium, p_high = self.cumulative_probabilities(rows)
 
         results = []
         for medium, high in zip(p_medium, p_high):
             probabilities = {"low": 1.0 - medium, "medium": medium - high, "high": high}
-            risk = "high" if high >= 0.5 else "medium" if medium >= 0.5 else "low"
+            risk = "high" if high >= self.high_threshold else "medium" if medium >= 0.5 else "low"
             results.append(Prediction(risk=risk, probability=round(float(probabilities[risk]), 4)))
         return results
 
@@ -89,7 +92,7 @@ class RiskModel:
             counterfactual = values.copy()
             counterfactual[i] = references[i]
             rows.append(build_features(*counterfactual))
-        medium, high = self._cumulative_probabilities(rows)
+        medium, high = self.cumulative_probabilities(rows)
         scores = (medium + high) / 2
         factors = [
             {"feature": FEATURE_NAMES[i], "impact": round(float(scores[0] - score), 4)}
