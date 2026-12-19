@@ -1,12 +1,13 @@
 using Infrastructure.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using RiskAI.Application.Scanning;
 using RiskAI.Contracts;
 using RiskAI.Domain;
 
 namespace RiskAI.Infrastructure.Persistence;
 
-public sealed class TaskRiskStore(IDbContextFactory<RiskAiDbContext> contexts, TimeProvider clock)
+public sealed class TaskRiskStore(IDbContextFactory<RiskAiDbContext> contexts, TimeProvider clock) : IRiskAssessmentWriter
 {
     private const int MaxAttempts = 3;
 
