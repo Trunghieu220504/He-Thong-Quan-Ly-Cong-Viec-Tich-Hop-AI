@@ -87,7 +87,13 @@ internal sealed class FakeTaskRepository : ITaskRepository
     public void Add(ProjectTask task) => Tasks.Add(task);
     public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(
         Guid projectId, ProjectTaskStatus? status, int page, int pageSize,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        var matching = Tasks.Where(task => task.ProjectId == projectId && !task.IsDeleted
+            && (status is null || task.Status == status)).ToArray();
+        return Task.FromResult<(IReadOnlyList<ProjectTask>, int)>((matching.Skip((page - 1) * pageSize)
+            .Take(pageSize).ToArray(), matching.Length));
+    }
 }
 
 internal sealed class FakeTaskUnitOfWork : ITaskManagementUnitOfWork
