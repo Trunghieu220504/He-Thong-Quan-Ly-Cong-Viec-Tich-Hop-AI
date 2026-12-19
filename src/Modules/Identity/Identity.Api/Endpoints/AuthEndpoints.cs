@@ -1,6 +1,8 @@
 using Identity.Application.Auth.Login;
 using Identity.Application.Auth.Refresh;
 using Identity.Application.Auth.Register;
+using Identity.Application.Auth.Logout;
+using Identity.Application.Auth.PasswordReset;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +16,8 @@ public static class AuthEndpoints
     public sealed record RegisterRequest(string Email, string Password, string DisplayName);
     public sealed record LoginRequest(string Email, string Password);
     public sealed record RefreshRequest(string RefreshToken);
+    public sealed record PasswordResetRequest(string Email);
+    public sealed record PasswordResetConfirmRequest(string Email, string Token, string NewPassword);
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
@@ -37,6 +41,24 @@ public static class AuthEndpoints
         {
             var result = await sender.Send(new RefreshTokenCommand(req.RefreshToken), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
+
+        group.MapPost("/logout", async (RefreshRequest req, ISender sender, CancellationToken ct) =>
+        {
+            var result = await sender.Send(new LogoutCommand(req.RefreshToken), ct);
+            return result.IsSuccess ? Results.NoContent() : ToProblem(result);
+        });
+
+        group.MapPost("/password/forgot", async (PasswordResetRequest req, ISender sender, CancellationToken ct) =>
+        {
+            var result = await sender.Send(new RequestPasswordResetCommand(req.Email), ct);
+            return result.IsSuccess ? Results.Ok(new { message = "Nếu email tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi." }) : ToProblem(result);
+        });
+
+        group.MapPost("/password/reset", async (PasswordResetConfirmRequest req, ISender sender, CancellationToken ct) =>
+        {
+            var result = await sender.Send(new ResetPasswordCommand(req.Email, req.Token, req.NewPassword), ct);
+            return result.IsSuccess ? Results.NoContent() : ToProblem(result);
         });
 
         return app;

@@ -2,6 +2,7 @@ using Identity.Domain;
 using Identity.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using EmailValue = Identity.Domain.ValueObjects.Email;
 
 namespace Identity.Infrastructure.Persistence.Configurations;
 
@@ -15,7 +16,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Id).ValueGeneratedNever();
 
         builder.Property(u => u.Email)
-            .HasConversion(e => e.Value, v => Email.Create(v))
+            .HasConversion(e => e.Value, v => EmailValue.Create(v))
             .HasMaxLength(254)
             .IsRequired();
         builder.HasIndex(u => u.Email).IsUnique();

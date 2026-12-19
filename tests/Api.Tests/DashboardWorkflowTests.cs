@@ -47,7 +47,9 @@ public sealed class DashboardWorkflowTests
         var keepDone = ids[0];
         var deleteLater = ids[1];
         var keepOpen = ids[2];
-        using var complete = await owner.PatchAsJsonAsync($"/api/tasks/{keepDone}/status", new { status = "Done" });
+        var keepDoneTask = (await owner.GetFromJsonAsync<TaskDto>($"/api/tasks/{keepDone}"))!;
+        using var complete = await owner.PatchAsJsonAsync($"/api/tasks/{keepDone}/status",
+            new { status = "Done", version = keepDoneTask.Version });
         complete.EnsureSuccessStatusCode();
 
         var sprint = await CreateAsync(owner, $"{projectPath}/sprints", new { name = "Dashboard sprint" });

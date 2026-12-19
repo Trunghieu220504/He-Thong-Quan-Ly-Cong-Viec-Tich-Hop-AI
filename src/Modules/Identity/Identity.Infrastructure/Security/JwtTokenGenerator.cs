@@ -58,7 +58,7 @@ internal sealed class JwtTokenGenerator : IJwtTokenGenerator
             refreshExpires);
     }
 
-    public Guid? ValidateRefreshToken(string refreshToken)
+    public RefreshTokenClaims? ValidateRefreshToken(string refreshToken)
     {
         if (string.IsNullOrWhiteSpace(refreshToken)) return null;
 
@@ -81,7 +81,13 @@ internal sealed class JwtTokenGenerator : IJwtTokenGenerator
             if (principal.FindFirst(TokenTypeClaim)?.Value != RefreshType) return null;
 
             var sub = principal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-            return Guid.TryParse(sub, out var id) ? id : null;
+            var jti = principal.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
+            if (!Guid.TryParse(sub, out var userId) || !Guid.TryParse(jti, out var tokenId)) return null;
+            var expires = principal.FindFirst(JwtRegisteredClaimNames.Exp)?.Value;
+            var expiresAt = long.TryParse(expires, out var unix)
+                ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime
+                : DateTime.UtcNow;
+            return new RefreshTokenClaims(userId, tokenId, expiresAt);
         }
         catch (Exception ex) when (ex is SecurityTokenException or ArgumentException)
         {

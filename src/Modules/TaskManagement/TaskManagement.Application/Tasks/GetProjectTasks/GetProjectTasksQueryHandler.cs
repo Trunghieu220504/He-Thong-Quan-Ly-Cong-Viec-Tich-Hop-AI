@@ -30,8 +30,13 @@ public sealed class GetProjectTasksQueryHandler(
         if (request.Status is not null && TaskParsing.TryParseStatus(request.Status, out var parsed))
             status = parsed;
 
+        TaskPriority? priority = null;
+        if (request.Priority is not null && TaskParsing.TryParsePriority(request.Priority, out var parsedPriority))
+            priority = parsedPriority;
+
         var (items, total) = await tasks.GetPageByProjectAsync(
-            request.ProjectId, status, request.Page, request.PageSize, cancellationToken);
+            request.ProjectId, status, priority, request.AssigneeId, request.Search,
+            request.DueFrom, request.DueTo, request.Label, request.Page, request.PageSize, cancellationToken);
 
         var assigneeIds = items.Select(task => task.AssigneeId).OfType<Guid>().Distinct().ToArray();
         var assignees = assigneeIds.Length == 0

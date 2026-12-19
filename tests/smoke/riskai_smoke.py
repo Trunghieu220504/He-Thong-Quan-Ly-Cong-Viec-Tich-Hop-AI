@@ -128,9 +128,11 @@ def run(api: str, ai: str, args: argparse.Namespace, report: Report) -> None:
             f"Tạo task thất bại: HTTP {status} {_short(body)}. "
             "Host đã có Task API thật chưa (PR TaskManagement đã merge vào develop chưa)?")
     task_id = body["id"]
+    task_version = body["version"]
     report.check("Tạo task thật qua Task API", True, f"{task_id}, hạn {due}")
 
-    status, body = call("PATCH", f"{api}/api/tasks/{task_id}/status", {"status": "InProgress"}, owner)
+    status, body = call("PATCH", f"{api}/api/tasks/{task_id}/status",
+                        {"status": "InProgress", "version": task_version}, owner)
     report.check("Chuyển task sang InProgress", status == 200, f"HTTP {status}")
 
     risk_url = f"{api}/api/tasks/{task_id}/risk"

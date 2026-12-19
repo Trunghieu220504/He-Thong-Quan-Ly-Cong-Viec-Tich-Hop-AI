@@ -31,7 +31,7 @@ public sealed class AssignTaskCommandHandler(
         if (access.IsFailure)
             return ProjectAccess.ToFailure<TaskDto>(access);
 
-        var version = task.EnsureVersion(request.ExpectedVersion);
+        var version = TaskConcurrency.CheckVersion(task, request.ExpectedVersion);
         if (version.IsFailure)
             return ProjectAccess.ToFailure<TaskDto>(version);
 

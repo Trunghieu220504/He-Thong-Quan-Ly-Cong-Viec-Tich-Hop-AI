@@ -63,12 +63,19 @@ try {
     Check 'no JWT' GET "/api/tasks/$($task.id)" $null $null 401 | Out-Null
     Check 'outside project' GET "/api/projects/$id/tasks" $outside.token $null 403 | Out-Null
     Check 'viewer edit denied' PATCH "/api/tasks/$($task.id)/status" $c.token @{ status='InProgress' } 403 | Out-Null
-    Check 'invalid enum' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Invalid' } 400 | Out-Null
-    Check 'change status' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='InProgress' } 200 | Out-Null
+    Check 'missing version denied' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='InProgress' } 400 | Out-Null
+    Check 'nonpositive version denied' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='InProgress'; version=0 } 400 | Out-Null
+    Check 'invalid enum' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Invalid'; version=$task.version } 400 | Out-Null
+    $originalVersion = $task.version
+    $task = Check 'change status' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='InProgress'; version=$task.version } 200
+    Check 'stale version denied' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Done'; version=$originalVersion } 409 | Out-Null
+    $persisted = Check 'read after rejected edit' GET "/api/tasks/$($task.id)" $b.token $null 200
+    if ($persisted.status -ne 'InProgress' -or $persisted.version -ne $task.version) { throw 'Rejected edit changed task state' }
     if ($Mode -eq 'Week5') {
         Wait-Notification $a.token $task.id 'TaskStatusChanged' | Out-Null
-        $edit = @{ title='Edited smoke task'; description='Updated'; priority='High'; dueDate=$null; estimatedHours=12; progressPercent=50 }
+        $edit = @{ title='Edited smoke task'; description='Updated'; priority='High'; dueDate=$null; estimatedHours=12; progressPercent=50; version=$task.version }
         $updated = Check 'owner edits task' PUT "/api/tasks/$($task.id)" $a.token $edit 200
+        $task = $updated
         if ($updated.estimatedHours -ne 12 -or $updated.progressPercent -ne 50) { throw 'Task edit was not persisted' }
         $persisted = Check 'read edited task' GET "/api/tasks/$($task.id)" $b.token $null 200
         if ($persisted.title -ne $edit.title -or $persisted.description -ne $edit.description -or $persisted.priority -ne $edit.priority -or $persisted.estimatedHours -ne 12 -or $persisted.progressPercent -ne 50) { throw 'GET task does not match persisted edit' }
@@ -100,7 +107,7 @@ try {
     $sprint = Check 'create sprint' POST "/api/projects/$id/sprints" $a.token @{ name='Smoke sprint'; goal='Verify integration'; startDate=$start; endDate=$end } 201
     Check 'start sprint' POST "/api/sprints/$($sprint.id)/start" $a.token $null 200 | Out-Null
     Check 'add sprint task' POST "/api/sprints/$($sprint.id)/tasks" $a.token @{ taskId=$task.id } 201 | Out-Null
-    Check 'complete task' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Done' } 200 | Out-Null
+    Check 'complete task' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Done'; version=$task.version } 200 | Out-Null
     $burndown = Check 'burndown' GET "/api/sprints/$($sprint.id)/burndown" $a.token $null 200
     if ($burndown.totalTasks -ne 1 -or $burndown.completedTasks -ne 1 -or $burndown.remainingTasks -ne 0) { throw 'Expected burndown 1/1/0' }
     Check 'complete sprint' POST "/api/sprints/$($sprint.id)/complete" $a.token $null 200 | Out-Null

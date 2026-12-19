@@ -55,15 +55,24 @@ internal sealed class TaskEventFixture : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(operation))
     };
 
-    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, CancellationToken ct = default, int? expectedVersion = null) =>
+    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, CancellationToken ct = default) =>
+        AssignAsync(assignee, Task.Version, ct);
+
+    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<AssignTaskCommandHandler>(_services)
             .Handle(new AssignTaskCommand(Task.Id, ActorId, assignee, expectedVersion), ct);
 
-    public Task<Result<TaskDto>> StatusAsync(string status, CancellationToken ct = default, int? expectedVersion = null) =>
+    public Task<Result<TaskDto>> StatusAsync(string status, CancellationToken ct = default) =>
+        StatusAsync(status, Task.Version, ct);
+
+    public Task<Result<TaskDto>> StatusAsync(string status, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<ChangeTaskStatusCommandHandler>(_services)
             .Handle(new ChangeTaskStatusCommand(Task.Id, ActorId, status, expectedVersion), ct);
 
-    public Task<Result<TaskDto>> UpdateAsync(string title, int? expectedVersion = null, CancellationToken ct = default) =>
+    public Task<Result<TaskDto>> UpdateAsync(string title, CancellationToken ct = default) =>
+        UpdateAsync(title, Task.Version, ct);
+
+    public Task<Result<TaskDto>> UpdateAsync(string title, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<UpdateTaskCommandHandler>(_services)
             .Handle(new UpdateTaskCommand(Task.Id, ActorId, title, null, "High", null, null, 0, expectedVersion), ct);
 
@@ -86,11 +95,19 @@ internal sealed class FakeTaskRepository : ITaskRepository
         Task.FromResult(Tasks.SingleOrDefault(t => t.Id == id && !t.IsDeleted)); // như query filter xóa mềm của EF
     public void Add(ProjectTask task) => Tasks.Add(task);
     public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(
-        Guid projectId, ProjectTaskStatus? status, int page, int pageSize,
+        Guid projectId, ProjectTaskStatus? status, TaskPriority? priority, Guid? assigneeId,
+        string? search, DateTime? dueFrom, DateTime? dueTo, string? label, int page, int pageSize,
         CancellationToken cancellationToken = default)
     {
         var matching = Tasks.Where(task => task.ProjectId == projectId && !task.IsDeleted
-            && (status is null || task.Status == status)).ToArray();
+            && (status is null || task.Status == status)
+            && (priority is null || task.Priority == priority)
+            && (assigneeId is null || task.AssigneeId == assigneeId)
+            && (string.IsNullOrWhiteSpace(search) || task.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || task.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
+            && (dueFrom is null || task.DueDate >= dueFrom)
+            && (dueTo is null || task.DueDate <= dueTo)
+            && (string.IsNullOrWhiteSpace(label) || task.Labels.Contains(label, StringComparer.OrdinalIgnoreCase))).ToArray();
         return Task.FromResult<(IReadOnlyList<ProjectTask>, int)>((matching.Skip((page - 1) * pageSize)
             .Take(pageSize).ToArray(), matching.Length));
     }

@@ -58,17 +58,26 @@ public sealed class TaskConcurrencyHandlerTests
     }
 
     [Theory]
-    [InlineData(Assign)]
-    [InlineData(Status)]
-    [InlineData(Update)]
-    public async Task Missing_version_skips_the_check_for_older_clients(string operation)
+    [InlineData(Assign, null)]
+    [InlineData(Status, null)]
+    [InlineData(Update, null)]
+    [InlineData(Assign, 0)]
+    [InlineData(Status, 0)]
+    [InlineData(Update, 0)]
+    [InlineData(Assign, -1)]
+    [InlineData(Status, -1)]
+    [InlineData(Update, -1)]
+    public async Task Missing_or_nonpositive_version_rejects_without_changing_task_or_outbox(string operation, int? version)
     {
         using var f = new TaskEventFixture();
-        f.Task.ChangeStatus(ProjectTaskStatus.Done); // phiên bản hiện tại > 1
+        var before = f.Task.Version;
+        var result = await Run(f, operation, version);
 
-        var result = await Run(f, operation, null);
-
-        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(ErrorType.Validation, result.ErrorType);
+        Assert.Equal(before, f.Task.Version);
+        Assert.Equal(0, f.UnitOfWork.SuccessfulSaves);
+        Assert.Empty(f.Bus.Enqueued);
+        Assert.Empty(f.Bus.Events);
     }
 
     [Theory]
@@ -96,5 +105,21 @@ public sealed class TaskConcurrencyHandlerTests
         var result = await f.StatusAsync("InProgress", expectedVersion: f.Task.Version - 1);
 
         Assert.Equal(ErrorType.Forbidden, result.ErrorType);
+    }
+
+    [Theory]
+    [InlineData(Assign)]
+    [InlineData(Status)]
+    [InlineData(Update)]
+    public async Task Viewer_without_version_is_forbidden_before_version_validation(string operation)
+    {
+        using var f = new TaskEventFixture();
+        f.Projects.Roles[(f.ProjectId, f.ActorId)] = "Viewer";
+
+        var result = await Run(f, operation, null);
+
+        Assert.Equal(ErrorType.Forbidden, result.ErrorType);
+        Assert.Equal(0, f.UnitOfWork.SuccessfulSaves);
+        Assert.Empty(f.Bus.Enqueued);
     }
 }
