@@ -1,9 +1,9 @@
 using Identity.Application.Abstractions;
 using Identity.Contracts;
-using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using EmailAddress = Identity.Domain.ValueObjects.Email;
 
 namespace Identity.Infrastructure;
 
@@ -14,8 +14,8 @@ internal sealed class IdentityModuleApi(IUserRepository users, IdentityDbContext
 
     public async Task<Guid?> FindUserIdByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
-        Email normalized;
-        try { normalized = Email.Create(email); }
+        EmailAddress normalized;
+        try { normalized = EmailAddress.Create(email); }
         catch (DomainException) { return null; }
         return (await users.GetByEmailAsync(normalized, cancellationToken))?.Id;
     }
