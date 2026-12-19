@@ -43,4 +43,8 @@ export interface TaskRiskResponse {
   taskId: string
   risk: TaskRiskLevel
   source: string
+  modelVersion?: string | null
+  dataSource?: string | null
+  predictedAtUtc?: string | null
+  topFactors?: { feature: string; impact: number }[] | null
 }

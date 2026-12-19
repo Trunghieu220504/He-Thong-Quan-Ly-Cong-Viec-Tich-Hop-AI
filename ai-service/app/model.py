@@ -14,10 +14,12 @@ import logging
 import os
 import threading
 from dataclasses import dataclass
+from hashlib import file_digest
 from pathlib import Path
 
 import joblib
 import numpy as np
+import sklearn
 
 from app.features import FEATURE_NAMES, build_features
 
@@ -48,6 +50,7 @@ class RiskModel:
         self.metrics: dict = payload.get("metrics", {})
         self.trained_at_utc: str | None = payload.get("trained_at_utc")
         self.data_source: str = self.metrics.get("data", "unknown")
+        self.artifact_sha256: str | None = None
         self.high_threshold = float(payload.get("high_threshold", 0.5))
         if not 0 < self.high_threshold < 1:
             raise ValueError("Ngưỡng rủi ro cao không hợp lệ.")
@@ -124,7 +127,25 @@ class ModelStore:
             logger.warning("Chưa có file mô hình %s. Chạy: python scripts/train.py", path)
             return None
         try:
-            model = RiskModel(joblib.load(path))
+            require_approved = os.getenv("MODEL_REQUIRE_APPROVED") == "1"
+            expected_sha = os.getenv("MODEL_SHA256", "").strip().lower()
+            if require_approved and not expected_sha:
+                raise ValueError("MODEL_SHA256 là bắt buộc cho môi trường triển khai.")
+            with path.open("rb") as artifact:
+                digest = file_digest(artifact, "sha256").hexdigest()
+                if expected_sha and digest != expected_sha:
+                    raise ValueError("Mã băm gói mô hình không khớp.")
+                artifact.seek(0)
+                payload = joblib.load(artifact)
+            if require_approved:
+                if payload.get("evaluation", {}).get("status") != "candidate_ready":
+                    raise ValueError("Gói mô hình chưa đạt cổng đánh giá.")
+                if payload.get("sklearn_version") != sklearn.__version__:
+                    raise ValueError("Phiên bản scikit-learn của gói không khớp runtime.")
+            model = RiskModel(payload)
+            if require_approved and (model.data_source in {"simulated", "unknown"} or not model.trained_at_utc):
+                raise ValueError("Gói mô hình thiếu nguồn dữ liệu thật hoặc thời điểm huấn luyện.")
+            model.artifact_sha256 = digest
         except Exception:  # file hỏng hoặc khác phiên bản -> coi như chưa sẵn sàng, không làm sập service
             logger.exception("Không nạp được mô hình từ %s", path)
             return None

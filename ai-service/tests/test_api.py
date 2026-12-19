@@ -1,8 +1,11 @@
+from hashlib import sha256
+
 from fastapi.testclient import TestClient
+import joblib
 
 from app import main
 from app.main import app
-from app.model import ModelStore
+from app.model import ModelStore, model_path
 from scripts.train import MODEL_VERSION
 
 client = TestClient(app)
@@ -74,5 +77,31 @@ def test_model_info_reports_consistent_metadata():
     assert body["data_source"] == "simulated"
     assert body["model_version"] == MODEL_VERSION
     assert body["trained_at_utc"]
+    assert len(body["artifact_sha256"]) == 64
+    assert "estimated_hours" in body["feature_names"]
     assert {"accuracy", "recall_high"} <= body["metrics"].keys()
     assert client.get("/model-info").json() == body
+
+def test_deployment_requires_verified_artifact_and_can_load_after_recovery(monkeypatch, tmp_path):
+    monkeypatch.setenv("MODEL_REQUIRE_APPROVED", "1")
+    target = tmp_path / "risk.joblib"
+    store = ModelStore(target)
+    monkeypatch.setattr(main, "store", store)
+    assert client.get("/health/ready").status_code == 503
+
+    # A synthetic fixture verifies artifact mechanics, not model quality on real data.
+    fixture = joblib.load(model_path())
+    joblib.dump(fixture, target)
+    monkeypatch.setenv("MODEL_SHA256", sha256(target.read_bytes()).hexdigest())
+    assert client.get("/health/ready").status_code == 503
+
+    fixture["metrics"]["data"] = "test_fixture"
+    fixture["evaluation"] = {"status": "candidate_ready"}
+    joblib.dump(fixture, target)
+    assert client.get("/health/ready").status_code == 503  # old checksum
+    monkeypatch.setenv("MODEL_SHA256", sha256(target.read_bytes()).hexdigest())
+    assert client.get("/health/ready").status_code == 200
+    assert client.get("/model-info").json()["data_source"] == "test_fixture"
+
+    restarted = ModelStore(target)
+    assert restarted.get().version == store.get().version

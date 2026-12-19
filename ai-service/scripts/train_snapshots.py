@@ -208,6 +208,9 @@ def evaluate_candidate(raw: bytes, source: str, validation_start: datetime, test
         "data": source, "train_rows": len(train), "test_rows": len(test),
         "accuracy": candidate_scores["accuracy"]["value"],
         "recall_high": candidate_scores["recall_high"]["value"],
+        "precision_high": candidate_scores["precision_high"]["value"],
+        "macro_f1": candidate_scores["macro_f1"],
+        "average_precision_high": candidate_scores["average_precision_high"],
         "baseline_accuracy": baseline_scores["accuracy"]["value"],
         "baseline_recall_high": baseline_scores["recall_high"]["value"],
     }

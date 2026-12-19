@@ -155,44 +155,34 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
       )
     }
 
-    const { risk } = riskData
-    if (risk === 'low') {
-      return (
-        <div className="risk-evaluation-box low">
-          <div className="risk-box-header">
-            <RobotIcon className="robot-icon text-green" />
-            <span className="risk-badge badge-low">RỦI RO THẤP (AN TOÀN)</span>
-          </div>
-          <p className="risk-desc">
-            Tiến độ công việc ổn định, ít nguy cơ chậm trễ. Nguồn: <code>{riskData.source}</code>
-          </p>
-        </div>
-      )
+    const { risk, source, dataSource, modelVersion, predictedAtUtc, topFactors } = riskData
+    const labels = { low: 'Rủi ro thấp', medium: 'Rủi ro trung bình', high: 'Rủi ro cao' }
+    const colors = { low: 'text-green', medium: 'text-yellow', high: 'text-red' }
+    const factorLabels: Record<string, string> = {
+      estimated_hours: 'Giờ ước tính',
+      days_until_due: 'Số ngày còn lại',
+      progress_percent: 'Tiến độ',
     }
-
-    if (risk === 'medium') {
-      return (
-        <div className="risk-evaluation-box medium">
-          <div className="risk-box-header">
-            <RobotIcon className="robot-icon text-yellow" />
-            <span className="risk-badge badge-medium">RỦI RO TRUNG BÌNH</span>
-          </div>
-          <p className="risk-desc">
-            Khối lượng công việc cần theo dõi sát sao tiến độ. Nguồn: <code>{riskData.source}</code>
-          </p>
-        </div>
-      )
-    }
-
+    const timestamp = predictedAtUtc ? new Date(predictedAtUtc) : null
     return (
-      <div className="risk-evaluation-box high">
+      <div className={`risk-evaluation-box ${risk}`}>
         <div className="risk-box-header">
-          <RobotIcon className="robot-icon text-red" />
-          <span className="risk-badge badge-high">RỦI RO CAO (CẢNH BÁO)</span>
+          <RobotIcon className={`robot-icon ${colors[risk]}`} />
+          <span className={`risk-badge badge-${risk}`}>{labels[risk]}</span>
         </div>
         <p className="risk-desc">
-          Mô hình cảnh báo nguy cơ trễ hạn cao! Nên ưu tiên xử lý hoặc phân bổ thêm nhân lực. Nguồn: <code>{riskData.source}</code>
+          Nguồn: {source}
+          {dataSource === 'simulated' ? ' · Dữ liệu mô phỏng (dự phòng)' : dataSource && ` · ${dataSource}`}
+          {modelVersion && ` · Mô hình ${modelVersion}`}
+          {timestamp && !Number.isNaN(timestamp.getTime()) && ` · ${timestamp.toLocaleString('vi-VN')}`}
         </p>
+        {!!topFactors?.length && (
+          <p className="risk-desc">
+            Yếu tố ảnh hưởng: {topFactors.map(({ feature, impact }) =>
+              `${factorLabels[feature] ?? feature} (${impact > 0 ? 'tăng' : 'giảm'} rủi ro)`,
+            ).join(', ')}
+          </p>
+        )}
       </div>
     )
   }

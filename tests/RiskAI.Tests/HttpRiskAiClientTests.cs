@@ -43,11 +43,14 @@ public class HttpRiskAiClientTests
     public async Task Top_factors_from_ai_are_mapped_from_snake_case()
     {
         var handler = StubHttpHandler.Json(HttpStatusCode.OK,
-            """{"risk":"high","top_factors":[{"feature":"days_until_due","impact":0.42}]}""");
+            """{"risk":"high","top_factors":[{"feature":"days_until_due","impact":0.42}],"model_version":"model-2","data_source":"simulated","predicted_at_utc":"2026-12-21T01:00:00Z"}""");
 
         var result = await CreateClient(handler).PredictAsync(Request);
 
         Assert.Equal(new RiskFactor("days_until_due", 0.42), Assert.Single(result.TopFactors!));
+        Assert.Equal("model-2", result.ModelVersion);
+        Assert.Equal("simulated", result.DataSource);
+        Assert.Equal(new DateTimeOffset(2026, 12, 21, 1, 0, 0, TimeSpan.Zero), result.PredictedAtUtc);
     }
 
     [Fact]
