@@ -21,7 +21,7 @@ public static class TaskManagementEndpoints
         string Title, string? Description, string Priority, Guid? AssigneeId, DateTime? DueDate,
         double? EstimatedHours = null, int ProgressPercent = 0, string[]? Labels = null);
 
-    // Version = phiên bản trong TaskDto mà client đã đọc; lệch với hiện tại thì 409. Bỏ trống thì không kiểm tra.
+    // The handler checks project access before requiring a positive version; stale versions return 409.
     public sealed record UpdateTaskRequest(string Title, string? Description, string Priority, DateTime? DueDate,
         double? EstimatedHours, int ProgressPercent, int? Version = null, string[]? Labels = null);
 
@@ -68,8 +68,6 @@ public static class TaskManagementEndpoints
             Guid taskId, ChangeTaskStatusRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
-            if (req.Version is null)
-                return Results.Problem(detail: "Version là bắt buộc.", statusCode: StatusCodes.Status400BadRequest);
             var result = await sender.Send(new ChangeTaskStatusCommand(taskId, userId, req.Status, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
@@ -78,8 +76,6 @@ public static class TaskManagementEndpoints
             Guid taskId, AssignTaskRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
-            if (req.Version is null)
-                return Results.Problem(detail: "Version là bắt buộc.", statusCode: StatusCodes.Status400BadRequest);
             var result = await sender.Send(new AssignTaskCommand(taskId, userId, req.AssigneeId, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
@@ -87,8 +83,6 @@ public static class TaskManagementEndpoints
         group.MapPut("/tasks/{taskId:guid}", async (Guid taskId, UpdateTaskRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
-            if (req.Version is null)
-                return Results.Problem(detail: "Version là bắt buộc.", statusCode: StatusCodes.Status400BadRequest);
             var result = await sender.Send(new UpdateTaskCommand(taskId, userId, req.Title, req.Description,
                 req.Priority, req.DueDate, req.EstimatedHours, req.ProgressPercent, req.Version, req.Labels), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);

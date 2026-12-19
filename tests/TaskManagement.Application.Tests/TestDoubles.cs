@@ -55,15 +55,24 @@ internal sealed class TaskEventFixture : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(operation))
     };
 
-    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, CancellationToken ct = default, int? expectedVersion = null) =>
+    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, CancellationToken ct = default) =>
+        AssignAsync(assignee, Task.Version, ct);
+
+    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<AssignTaskCommandHandler>(_services)
             .Handle(new AssignTaskCommand(Task.Id, ActorId, assignee, expectedVersion), ct);
 
-    public Task<Result<TaskDto>> StatusAsync(string status, CancellationToken ct = default, int? expectedVersion = null) =>
+    public Task<Result<TaskDto>> StatusAsync(string status, CancellationToken ct = default) =>
+        StatusAsync(status, Task.Version, ct);
+
+    public Task<Result<TaskDto>> StatusAsync(string status, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<ChangeTaskStatusCommandHandler>(_services)
             .Handle(new ChangeTaskStatusCommand(Task.Id, ActorId, status, expectedVersion), ct);
 
-    public Task<Result<TaskDto>> UpdateAsync(string title, int? expectedVersion = null, CancellationToken ct = default) =>
+    public Task<Result<TaskDto>> UpdateAsync(string title, CancellationToken ct = default) =>
+        UpdateAsync(title, Task.Version, ct);
+
+    public Task<Result<TaskDto>> UpdateAsync(string title, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<UpdateTaskCommandHandler>(_services)
             .Handle(new UpdateTaskCommand(Task.Id, ActorId, title, null, "High", null, null, 0, expectedVersion), ct);
 

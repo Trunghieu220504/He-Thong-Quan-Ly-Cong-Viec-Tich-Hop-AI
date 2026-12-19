@@ -13,7 +13,7 @@ public sealed class UpdateTaskCommandHandler(ITaskRepository tasks, ITaskManagem
         if (task is null) return Result<TaskDto>.NotFound("Không tìm thấy task.");
         var access = await ProjectAccess.RequireAsync(projects, task.ProjectId, request.ActorId, true, ct);
         if (access.IsFailure) return ProjectAccess.ToFailure<TaskDto>(access);
-        var version = task.EnsureVersion(request.ExpectedVersion);
+        var version = TaskConcurrency.CheckVersion(task, request.ExpectedVersion);
         if (version.IsFailure) return ProjectAccess.ToFailure<TaskDto>(version);
         if (!TaskParsing.TryParsePriority(request.Priority, out var priority))
             return Result<TaskDto>.ValidationFailure("Mức ưu tiên không hợp lệ.");

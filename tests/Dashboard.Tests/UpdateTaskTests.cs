@@ -16,7 +16,7 @@ public class UpdateTaskTests
     {
         var data = new Store(role);
         var result = await new UpdateTaskCommandHandler(data, data, data, data).Handle(
-            new(data.Row.Id, Guid.NewGuid(), "Updated", "Details", "High", null, 18.5, 64), default);
+            new(data.Row.Id, Guid.NewGuid(), "Updated", "Details", "High", null, 18.5, 64, data.Row.Version), default);
         Assert.Equal(expected, result.ErrorType);
         Assert.Equal(saved, data.Saved);
         Assert.Equal(saved ? 64 : 0, data.Row.ProgressPercent);
