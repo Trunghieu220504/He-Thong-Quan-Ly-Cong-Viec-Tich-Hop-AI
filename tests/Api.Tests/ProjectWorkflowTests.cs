@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using TaskManagement.Application.Tasks;
 using TaskManagement.Contracts;
 using static Api.Tests.WorkflowApiFactory;
 
@@ -81,7 +82,8 @@ public sealed class ProjectWorkflowTests
 
         var taskId = await CreateAsync(owner, path + "/tasks", new { title = "Assigned", priority = "Low", assigneeId = memberId });
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"{members}/{memberId}")).StatusCode);
-        using var unassign = await owner.PatchAsJsonAsync($"/api/tasks/{taskId}/assignee", new { assigneeId = (Guid?)null });
+        var task = (await owner.GetFromJsonAsync<TaskDto>($"/api/tasks/{taskId}"))!;
+        using var unassign = await owner.PatchAsJsonAsync($"/api/tasks/{taskId}/assignee", new { assigneeId = (Guid?)null, task.Version });
         unassign.EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{members}/{memberId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(path + "/tasks")).StatusCode);

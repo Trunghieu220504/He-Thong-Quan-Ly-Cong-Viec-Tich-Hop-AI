@@ -1,3 +1,4 @@
+using Projects.Contracts;
 using RiskAI.Application.Risk.GetTaskRisk;
 using RiskAI.Contracts;
 using RiskAI.Domain;
@@ -33,7 +34,7 @@ public sealed record RiskScanOptions(int PageSize, int MaxConcurrency, TimeSpan 
 public sealed record RiskScanResult(int Recorded, int AlertsQueued, int Unavailable);
 
 public sealed class RiskScanner(IRiskScanTasks tasks, IApprovedRiskPredictor predictor, IRiskAssessmentWriter writer,
-    TimeProvider clock)
+    TimeProvider clock, IProjectsModuleApi? projects = null)
 {
     public async Task<RiskScanResult> RunAsync(RiskScanOptions options, CancellationToken cancellationToken)
     {
@@ -51,7 +52,7 @@ public sealed class RiskScanner(IRiskScanTasks tasks, IApprovedRiskPredictor pre
         do
         {
             var page = await tasks.ReadPageAsync(cursor, options.PageSize, cancellationToken);
-            var eligible = page.Tasks.Where(task => task.IsEligible && task.DueAtUtc is not null).ToArray();
+            var eligible = await EligibleTasksAsync(page, cancellationToken);
             var predictions = new (RiskLevel Level, string ModelVersion)?[eligible.Length];
             await Parallel.ForEachAsync(Enumerable.Range(0, eligible.Length), new ParallelOptions
             {
@@ -71,6 +72,8 @@ public sealed class RiskScanner(IRiskScanTasks tasks, IApprovedRiskPredictor pre
                 var task = eligible[index];
                 if (await tasks.GetCurrentAsync(task.TaskId, cancellationToken) != task)
                     continue;
+                if (projects is not null && !await projects.IsProjectActiveAsync(task.ProjectId, cancellationToken))
+                    continue;
 
                 var assessment = new RiskAssessment(task.TaskId, task.ProjectId, task.TaskVersion,
                     task.DueAtUtc!.Value, task.AssigneeId, asOf, prediction.Level, prediction.ModelVersion);
@@ -85,6 +88,20 @@ public sealed class RiskScanner(IRiskScanTasks tasks, IApprovedRiskPredictor pre
         } while (cursor is not null);
 
         return new RiskScanResult(recorded, alertsQueued, unavailable);
+    }
+
+    private async Task<RiskScanTask[]> EligibleTasksAsync(RiskScanPage page, CancellationToken ct)
+    {
+        var eligible = page.Tasks.Where(task => task.IsEligible && task.DueAtUtc is not null).ToArray();
+        if (projects is null) return eligible;
+
+        var active = new HashSet<Guid>();
+        foreach (var projectId in eligible.Select(task => task.ProjectId).Distinct())
+        {
+            if (await projects.IsProjectActiveAsync(projectId, ct))
+                active.Add(projectId);
+        }
+        return eligible.Where(task => active.Contains(task.ProjectId)).ToArray();
     }
 
     private async Task<(RiskLevel Level, string ModelVersion)?> PredictAsync(RiskScanTask task, DateTimeOffset asOf,
