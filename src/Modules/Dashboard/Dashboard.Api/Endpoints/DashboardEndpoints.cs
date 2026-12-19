@@ -17,6 +17,7 @@ public static class DashboardEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(detail: result.Error,
                 statusCode: result.ErrorType == ErrorType.NotFound ? 404 : result.ErrorType == ErrorType.Forbidden ? 403 : 500);
         }).WithTags("Dashboard").RequireAuthorization();
+        app.MapWeeklyReportEndpoint();
         return app;
     }
 }
