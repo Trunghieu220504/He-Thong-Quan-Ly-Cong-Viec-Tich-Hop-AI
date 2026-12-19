@@ -14,6 +14,7 @@ import logging
 import os
 import threading
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from hashlib import file_digest
 from pathlib import Path
 
@@ -61,6 +62,25 @@ class RiskModel:
         x = np.asarray(rows, dtype=float)
         p_medium = self._ge_medium.predict_proba(x)[:, 1]
         return p_medium, np.minimum(self._ge_high.predict_proba(x)[:, 1], p_medium)
+
+    def validate_for_deployment(self) -> None:
+        if not isinstance(self.version, str) or not self.version.strip():
+            raise ValueError("Gói mô hình thiếu phiên bản.")
+        if (not isinstance(self.data_source, str) or not self.data_source.strip()
+                or self.data_source.strip().lower() in {"simulated", "unknown"}):
+            raise ValueError("Gói mô hình thiếu nguồn dữ liệu thật.")
+        if not self.trained_at_utc or datetime.fromisoformat(self.trained_at_utc).utcoffset() != timedelta(0):
+            raise ValueError("Gói mô hình thiếu thời điểm huấn luyện hợp lệ theo UTC.")
+
+        # Exercise both estimators with the runtime feature layout before declaring readiness.
+        features = np.asarray([build_features(None, None, None)], dtype=float)
+        for estimator in (self._ge_medium, self._ge_high):
+            if tuple(getattr(estimator, "classes_", ())) != (0, 1):
+                raise ValueError("Bộ phân loại phải dự đoán hai lớp 0 và 1 theo đúng thứ tự.")
+            probabilities = np.asarray(estimator.predict_proba(features), dtype=float)
+            if (probabilities.shape != (1, 2) or not np.all((probabilities >= 0) & (probabilities <= 1))
+                    or not np.isclose(probabilities.sum(), 1.0)):
+                raise ValueError("Bộ phân loại trả xác suất không hợp lệ.")
 
     def predict_many(self, rows: list[list[float]]) -> list[Prediction]:
         p_medium, p_high = self.cumulative_probabilities(rows)
@@ -124,7 +144,7 @@ class ModelStore:
     def _load(self) -> RiskModel | None:
         path = self._path or model_path()
         if not path.is_file():
-            logger.warning("Chưa có file mô hình %s. Chạy: python scripts/train.py", path)
+            logger.warning("Chưa có file mô hình tại %s.", path)
             return None
         try:
             require_approved = os.getenv("MODEL_REQUIRE_APPROVED") == "1"
@@ -143,8 +163,8 @@ class ModelStore:
                 if payload.get("sklearn_version") != sklearn.__version__:
                     raise ValueError("Phiên bản scikit-learn của gói không khớp runtime.")
             model = RiskModel(payload)
-            if require_approved and (model.data_source in {"simulated", "unknown"} or not model.trained_at_utc):
-                raise ValueError("Gói mô hình thiếu nguồn dữ liệu thật hoặc thời điểm huấn luyện.")
+            if require_approved:
+                model.validate_for_deployment()
             model.artifact_sha256 = digest
         except Exception:  # file hỏng hoặc khác phiên bản -> coi như chưa sẵn sàng, không làm sập service
             logger.exception("Không nạp được mô hình từ %s", path)

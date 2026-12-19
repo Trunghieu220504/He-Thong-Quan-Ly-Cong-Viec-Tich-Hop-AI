@@ -105,3 +105,31 @@ def test_deployment_requires_verified_artifact_and_can_load_after_recovery(monke
 
     restarted = ModelStore(target)
     assert restarted.get().version == store.get().version
+
+
+def test_deployment_can_roll_back_when_verified_replacement_cannot_predict(monkeypatch, tmp_path):
+    monkeypatch.setenv("MODEL_REQUIRE_APPROVED", "1")
+    fixture = joblib.load(model_path())
+    fixture["metrics"]["data"] = "test_fixture"
+    fixture["evaluation"] = {"status": "candidate_ready"}
+    fixture["model_version"] = "rollback-fixture-v1"
+    previous = tmp_path / "previous.joblib"
+    joblib.dump(fixture, previous)
+    previous_sha = sha256(previous.read_bytes()).hexdigest()
+
+    fixture["model_version"] = "rollback-fixture-v2"
+    fixture["models"]["ge_high"] = None
+    replacement = tmp_path / "replacement.joblib"
+    joblib.dump(fixture, replacement)
+    monkeypatch.setenv("MODEL_SHA256", sha256(replacement.read_bytes()).hexdigest())
+    monkeypatch.setattr(main, "store", ModelStore(replacement))
+    assert client.get("/health/ready").status_code == 503
+    assert client.post("/predict-delay", json={}).status_code == 503
+
+    monkeypatch.setenv("MODEL_SHA256", previous_sha)
+    monkeypatch.setattr(main, "store", ModelStore(previous))
+    assert client.get("/health/ready").status_code == 200
+    assert client.get("/model-info").json()["artifact_sha256"] == previous_sha
+    prediction = client.post("/predict-delay", json={"estimated_hours": 8, "days_until_due": 3})
+    assert prediction.status_code == 200
+    assert prediction.json()["model_version"] == "rollback-fixture-v1"

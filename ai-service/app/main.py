@@ -50,7 +50,7 @@ def predict_delay(request: PredictDelayRequest) -> PredictDelayResponse:
     """Dự đoán rủi ro trễ hạn của một task. Chỉ đọc đặc trưng gửi lên, không sửa dữ liệu task."""
     model = store.get()
     if model is None:
-        raise HTTPException(status_code=503, detail="Mô hình chưa được nạp. Chạy: python scripts/train.py")
+        raise HTTPException(status_code=503, detail="Mô hình chưa sẵn sàng.")
 
     prediction = model.predict(request.estimated_hours, request.days_until_due, request.progress_percent)
     return PredictDelayResponse(
