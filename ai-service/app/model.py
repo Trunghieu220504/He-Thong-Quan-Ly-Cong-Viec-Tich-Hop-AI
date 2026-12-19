@@ -14,10 +14,13 @@ import logging
 import os
 import threading
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from hashlib import file_digest
 from pathlib import Path
 
 import joblib
 import numpy as np
+import sklearn
 
 from app.features import FEATURE_NAMES, build_features
 
@@ -48,21 +51,44 @@ class RiskModel:
         self.metrics: dict = payload.get("metrics", {})
         self.trained_at_utc: str | None = payload.get("trained_at_utc")
         self.data_source: str = self.metrics.get("data", "unknown")
+        self.artifact_sha256: str | None = None
+        self.high_threshold = float(payload.get("high_threshold", 0.5))
+        if not 0 < self.high_threshold < 1:
+            raise ValueError("Ngưỡng rủi ro cao không hợp lệ.")
         self._ge_medium = payload["models"]["ge_medium"]
         self._ge_high = payload["models"]["ge_high"]
 
-    def _cumulative_probabilities(self, rows: list[list[float]]) -> tuple[np.ndarray, np.ndarray]:
+    def cumulative_probabilities(self, rows: list[list[float]] | np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         x = np.asarray(rows, dtype=float)
         p_medium = self._ge_medium.predict_proba(x)[:, 1]
         return p_medium, np.minimum(self._ge_high.predict_proba(x)[:, 1], p_medium)
 
+    def validate_for_deployment(self) -> None:
+        if not isinstance(self.version, str) or not self.version.strip():
+            raise ValueError("Gói mô hình thiếu phiên bản.")
+        if (not isinstance(self.data_source, str) or not self.data_source.strip()
+                or self.data_source.strip().lower() in {"simulated", "unknown"}):
+            raise ValueError("Gói mô hình thiếu nguồn dữ liệu thật.")
+        if not self.trained_at_utc or datetime.fromisoformat(self.trained_at_utc).utcoffset() != timedelta(0):
+            raise ValueError("Gói mô hình thiếu thời điểm huấn luyện hợp lệ theo UTC.")
+
+        # Exercise both estimators with the runtime feature layout before declaring readiness.
+        features = np.asarray([build_features(None, None, None)], dtype=float)
+        for estimator in (self._ge_medium, self._ge_high):
+            if tuple(getattr(estimator, "classes_", ())) != (0, 1):
+                raise ValueError("Bộ phân loại phải dự đoán hai lớp 0 và 1 theo đúng thứ tự.")
+            probabilities = np.asarray(estimator.predict_proba(features), dtype=float)
+            if (probabilities.shape != (1, 2) or not np.all((probabilities >= 0) & (probabilities <= 1))
+                    or not np.isclose(probabilities.sum(), 1.0)):
+                raise ValueError("Bộ phân loại trả xác suất không hợp lệ.")
+
     def predict_many(self, rows: list[list[float]]) -> list[Prediction]:
-        p_medium, p_high = self._cumulative_probabilities(rows)
+        p_medium, p_high = self.cumulative_probabilities(rows)
 
         results = []
         for medium, high in zip(p_medium, p_high):
             probabilities = {"low": 1.0 - medium, "medium": medium - high, "high": high}
-            risk = "high" if high >= 0.5 else "medium" if medium >= 0.5 else "low"
+            risk = "high" if high >= self.high_threshold else "medium" if medium >= 0.5 else "low"
             results.append(Prediction(risk=risk, probability=round(float(probabilities[risk]), 4)))
         return results
 
@@ -89,7 +115,7 @@ class RiskModel:
             counterfactual = values.copy()
             counterfactual[i] = references[i]
             rows.append(build_features(*counterfactual))
-        medium, high = self._cumulative_probabilities(rows)
+        medium, high = self.cumulative_probabilities(rows)
         scores = (medium + high) / 2
         factors = [
             {"feature": FEATURE_NAMES[i], "impact": round(float(scores[0] - score), 4)}
@@ -118,10 +144,28 @@ class ModelStore:
     def _load(self) -> RiskModel | None:
         path = self._path or model_path()
         if not path.is_file():
-            logger.warning("Chưa có file mô hình %s. Chạy: python scripts/train.py", path)
+            logger.warning("Chưa có file mô hình tại %s.", path)
             return None
         try:
-            model = RiskModel(joblib.load(path))
+            require_approved = os.getenv("MODEL_REQUIRE_APPROVED") == "1"
+            expected_sha = os.getenv("MODEL_SHA256", "").strip().lower()
+            if require_approved and not expected_sha:
+                raise ValueError("MODEL_SHA256 là bắt buộc cho môi trường triển khai.")
+            with path.open("rb") as artifact:
+                digest = file_digest(artifact, "sha256").hexdigest()
+                if expected_sha and digest != expected_sha:
+                    raise ValueError("Mã băm gói mô hình không khớp.")
+                artifact.seek(0)
+                payload = joblib.load(artifact)
+            if require_approved:
+                if payload.get("evaluation", {}).get("status") != "candidate_ready":
+                    raise ValueError("Gói mô hình chưa đạt cổng đánh giá.")
+                if payload.get("sklearn_version") != sklearn.__version__:
+                    raise ValueError("Phiên bản scikit-learn của gói không khớp runtime.")
+            model = RiskModel(payload)
+            if require_approved:
+                model.validate_for_deployment()
+            model.artifact_sha256 = digest
         except Exception:  # file hỏng hoặc khác phiên bản -> coi như chưa sẵn sàng, không làm sập service
             logger.exception("Không nạp được mô hình từ %s", path)
             return None

@@ -30,16 +30,21 @@ public sealed class GetProjectTasksQueryHandler(
         if (request.Status is not null && TaskParsing.TryParseStatus(request.Status, out var parsed))
             status = parsed;
 
-        var (items, total) = await tasks.GetPageByProjectAsync(
-            request.ProjectId, status, request.Page, request.PageSize, cancellationToken);
+        TaskPriority? priority = null;
+        if (request.Priority is not null && TaskParsing.TryParsePriority(request.Priority, out var parsedPriority))
+            priority = parsedPriority;
 
-        // Mỗi người được giao chỉ tra tên một lần cho cả trang.
-        var names = new Dictionary<Guid, string?>();
-        foreach (var assigneeId in items.Where(t => t.AssigneeId.HasValue).Select(t => t.AssigneeId!.Value).Distinct())
-            names[assigneeId] = await TaskDtoMapper.GetDisplayNameAsync(identity, assigneeId, cancellationToken);
+        var (items, total) = await tasks.GetPageByProjectAsync(
+            request.ProjectId, status, priority, request.AssigneeId, request.Search,
+            request.DueFrom, request.DueTo, request.Label, request.Page, request.PageSize, cancellationToken);
+
+        var assigneeIds = items.Select(task => task.AssigneeId).OfType<Guid>().Distinct().ToArray();
+        var assignees = assigneeIds.Length == 0
+            ? null
+            : await identity.GetUserSummariesAsync(assigneeIds, cancellationToken);
 
         var dtos = items
-            .Select(t => TaskDtoMapper.ToDto(t, t.AssigneeId is { } id ? names[id] : null))
+            .Select(t => TaskDtoMapper.ToDto(t, t.AssigneeId is { } id ? assignees?.GetValueOrDefault(id)?.DisplayName : null))
             .ToList();
 
         return Result<PagedResult<TaskDto>>.Success(

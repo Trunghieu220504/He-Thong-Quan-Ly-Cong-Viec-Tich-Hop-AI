@@ -38,7 +38,7 @@ public sealed class CreateTaskCommandHandler(
         TaskParsing.TryParsePriority(request.Priority, out var priority);
         var created = ProjectTask.Create(
             request.ProjectId, request.Title, request.Description, priority,
-            request.AssigneeId, request.DueDate, request.ActorId, request.EstimatedHours, request.ProgressPercent);
+            request.AssigneeId, request.DueDate, request.ActorId, request.EstimatedHours, request.ProgressPercent, request.Labels);
         if (created.IsFailure)
             return Result<TaskDto>.ValidationFailure(created.Error!);
 

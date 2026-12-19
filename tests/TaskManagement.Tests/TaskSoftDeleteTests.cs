@@ -137,7 +137,7 @@ public sealed class TaskSoftDeleteTests
         removed.Delete(Guid.NewGuid());
         await f.SeedAsync(NewTask(projectId), NewTask(projectId), removed);
 
-        var (items, total) = await f.Repository.GetPageByProjectAsync(projectId, null, 1, 50);
+        var (items, total) = await f.Repository.GetPageByProjectAsync(projectId, null, null, null, null, null, null, null, 1, 50);
 
         Assert.Equal(2, total);
         Assert.DoesNotContain(items, t => t.Id == removed.Id);

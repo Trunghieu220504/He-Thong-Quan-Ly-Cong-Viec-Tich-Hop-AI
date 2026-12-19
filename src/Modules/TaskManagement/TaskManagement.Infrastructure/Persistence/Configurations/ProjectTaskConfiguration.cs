@@ -22,6 +22,7 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
         builder.Property(t => t.DueDate);
         builder.Property(t => t.EstimatedHours);
         builder.Property(t => t.ProgressPercent).HasDefaultValue(0);
+        builder.Property(t => t.LabelsCsv).HasMaxLength(2000).HasDefaultValue(string.Empty).IsRequired();
         builder.Property(t => t.CreatedBy).IsRequired();
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.Property(t => t.UpdatedAt);
