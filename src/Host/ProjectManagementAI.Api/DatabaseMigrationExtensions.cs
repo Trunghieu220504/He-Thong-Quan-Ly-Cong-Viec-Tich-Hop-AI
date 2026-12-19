@@ -4,6 +4,7 @@ using Projects.Infrastructure.Persistence;
 using Sprints.Infrastructure.Persistence;
 using TaskManagement.Infrastructure.Persistence;
 using Notifications.Infrastructure.Persistence;
+using RiskAI.Infrastructure.Persistence;
 namespace ProjectManagementAI.Api;
 
 /// <summary>
@@ -15,7 +16,6 @@ public static class DatabaseMigrationExtensions
     public const string ConfigKey = "Database:MigrateOnStartup";
 
     // Thứ tự là hợp đồng: Projects cần Identity (người dùng), TaskManagement cần Projects, Sprints cần cả hai.
-    // Khi Notifications có DbContext (task N1), thêm NotificationsDbContext vào CUỐI danh sách này.
     private static readonly Type[] ContextsInOrder =
     [
         typeof(IdentityDbContext),
@@ -23,6 +23,7 @@ public static class DatabaseMigrationExtensions
         typeof(TaskManagementDbContext),
         typeof(SprintsDbContext),
         typeof(NotificationsDbContext),
+        typeof(RiskAiDbContext),
     ];
 
     /// <summary>
