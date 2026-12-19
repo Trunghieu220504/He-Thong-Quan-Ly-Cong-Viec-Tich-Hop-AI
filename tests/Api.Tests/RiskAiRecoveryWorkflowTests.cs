@@ -43,6 +43,7 @@ public sealed class RiskAiRecoveryWorkflowTests
         var task = await CreateAsync(owner, tasks, new { title = "Persistent task", priority = "Low", estimatedHours = 8 });
         var disposable = await CreateAsync(owner, tasks, new { title = "Disposable task", priority = "Low" });
         var taskPath = $"/api/tasks/{task}";
+        var currentTask = (await owner.GetFromJsonAsync<TaskDto>(taskPath))!;
         var sprint = await CreateAsync(owner, $"{projectPath}/sprints", new { name = "Sprint during outage" });
         var sprintPath = $"/api/sprints/{sprint}";
 
@@ -51,6 +52,7 @@ public sealed class RiskAiRecoveryWorkflowTests
         using var update = await owner.PutAsJsonAsync(taskPath, new
         {
             title = "Edited during outage", priority = "Low", estimatedHours = 8, progressPercent = 65,
+            version = currentTask.Version,
         });
         update.EnsureSuccessStatusCode();
         using var attach = await owner.PostAsJsonAsync($"{sprintPath}/tasks", new { taskId = task });
