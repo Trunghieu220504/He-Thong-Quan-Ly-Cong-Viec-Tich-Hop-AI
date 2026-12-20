@@ -11,7 +11,7 @@ using DomainStatus = TaskManagement.Domain.Enums.ProjectTaskStatus;
 namespace TaskManagement.Infrastructure;
 
 internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleApi? projects = null)
-    : ITaskModuleApi, ITaskRiskSnapshotApi
+    : ITaskModuleApi, ITaskRiskSnapshotApi, ITaskHistoryApi
 {
     public async Task<ProjectTaskStats> GetProjectStatsAsync(
         Guid projectId, DateTime utcNow, CancellationToken cancellationToken = default)
@@ -54,6 +54,27 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
         return rows.ConvertAll(ToSummary);
     }
 
+    public async Task<IReadOnlyList<TaskHistorySnapshot>> ReadProjectHistoryAsync(
+        Guid projectId, DateTime fromUtc, DateTime untilUtc, int offset, int limit,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 500);
+        if (fromUtc.Kind != DateTimeKind.Utc || untilUtc.Kind != DateTimeKind.Utc || fromUtc >= untilUtc)
+            throw new ArgumentException("History requires an increasing UTC time range.");
+
+        var rows = await db.TaskHistory.AsNoTracking()
+            .Where(row => row.ProjectId == projectId && row.RecordedAtUtc >= fromUtc && row.RecordedAtUtc < untilUtc)
+            .OrderBy(row => row.RecordedAtUtc).ThenBy(row => row.TaskId).ThenBy(row => row.Version)
+            .Skip(offset).Take(limit).ToListAsync(cancellationToken);
+        return rows.ConvertAll(row => new TaskHistorySnapshot(
+            row.TaskId, row.ProjectId, row.Version, DateTime.SpecifyKind(row.RecordedAtUtc, DateTimeKind.Utc),
+            ToContract(row.Status),
+            row.AssigneeId, row.DueDate is { } due ? DateTime.SpecifyKind(due, DateTimeKind.Utc) : null,
+            row.EstimatedHours, row.ProgressPercent, row.IsDeleted));
+    }
+
     public async Task<TaskStatusCounts> CountByStatusAsync(
         IReadOnlyCollection<Guid> taskIds, CancellationToken cancellationToken = default)
     {
@@ -88,7 +109,8 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
         var through = utcNow.AddHours(24);
         var day = DateOnly.FromDateTime(utcNow);
         var candidates = await db.Tasks.AsNoTracking()
-            .Where(t => t.Status != DomainStatus.Done && t.DueDate >= utcNow && t.DueDate <= through)
+            .Where(t => t.AssigneeId != null && t.Status != DomainStatus.Done &&
+                t.DueDate >= utcNow && t.DueDate <= through)
             .Where(t => !db.DeadlineReminders.Any(r => r.TaskId == t.Id && r.ReminderDate == day))
             .Select(t => new { t.Id, t.ProjectId, t.Title, t.AssigneeId, DueDate = t.DueDate!.Value })
             .ToListAsync(cancellationToken);
