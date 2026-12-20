@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { TaskCollaboration } from './TaskCollaboration'
 import { ApiError } from '../api/client.ts'
 import { getTaskRisk } from '../api/risk.ts'
 import { canDetachTask, detachTask, getProjectSprints } from '../api/sprints.ts'
@@ -54,10 +55,11 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
   }, [task])
 
   // Lấy đánh giá rủi ro từ Risk AI
-  const { data: riskData, isLoading: isRiskLoading, isError: isRiskError, refetch: retryRisk } = useQuery({
+  const { data: riskData, isLoading: isRiskLoading, isError: isRiskError, refetch: reloadRisk } = useQuery({
     queryKey: ['task-risk', task?.id],
     queryFn: () => (task?.id ? getTaskRisk(task.id) : null),
     enabled: isOpen && !!task?.id,
+    retry: false,
     staleTime: 60 * 1000,
   })
 
@@ -138,12 +140,20 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
   }
 
   const renderRiskSection = () => {
-    if (isRiskError) return <p role="alert">AI chưa khả dụng. <button type="button" onClick={() => retryRisk()}>Thử lại</button></p>
     if (isRiskLoading) {
       return (
         <div className="risk-evaluation-box loading">
           <RobotIcon className="robot-icon spin" />
           <span>Đang phân tích rủi ro bằng AI...</span>
+        </div>
+      )
+    }
+
+    if (isRiskError) {
+      return (
+        <div className="risk-evaluation-box none" role="alert">
+          <p>Không thể tải dự đoán rủi ro cho công việc này.</p>
+          <button type="button" className="btn btn-secondary" onClick={() => void reloadRisk()}>Thử lại dự đoán</button>
         </div>
       )
     }
@@ -179,7 +189,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
           Nguồn: {source}
           {!topFactors?.length && ' · Chưa có giải thích'}
           {!modelVersion && ' · Chưa có phiên bản mô hình'}
-          {!timestamp && ' · Chưa có thời điểm đánh giá'}
+          {(!timestamp || Number.isNaN(timestamp.getTime())) && ' · Chưa có thời điểm đánh giá'}
           {dataSource === 'simulated' ? ' · Dữ liệu mô phỏng (dự phòng)' : dataSource && ` · ${dataSource}`}
           {modelVersion && ` · Mô hình ${modelVersion}`}
           {timestamp && !Number.isNaN(timestamp.getTime()) && ` · ${timestamp.toLocaleString('vi-VN')}`}
@@ -364,6 +374,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
             <div className="form-group">
               <label>Đánh giá rủi ro từ mô hình AI</label>
               {renderRiskSection()}
+              <TaskCollaboration id={task.id} readOnly={isViewer} manager={canManage} />
             </div>
           </div>
 

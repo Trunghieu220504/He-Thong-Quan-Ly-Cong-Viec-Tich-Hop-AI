@@ -1,6 +1,7 @@
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TaskManagement.Application.Abstractions;
 using TaskManagement.Domain.Entities;
 
@@ -16,6 +17,7 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<TaskComment> Comments => Set<TaskComment>();
     public DbSet<TaskAuditEntry> AuditEntries => Set<TaskAuditEntry>();
+    internal DbSet<ProjectLabel> ProjectLabels => Set<ProjectLabel>();
     internal DbSet<TaskDeadlineReminder> DeadlineReminders => Set<TaskDeadlineReminder>();
     internal DbSet<TaskHistoryRow> TaskHistory => Set<TaskHistoryRow>();
 
@@ -60,6 +62,11 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
         {
             throw new TaskConcurrencyException(ex);
         }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_project_labels_ProjectId_Name" })
+        {
+            throw new TaskConcurrencyException(ex);
+        }
         finally
         {
             foreach (var snapshot in snapshots)
@@ -72,6 +79,15 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TaskManagementDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
+        modelBuilder.Entity<ProjectLabel>(label =>
+        {
+            label.ToTable("project_labels");
+            label.HasKey(row => row.Id);
+            label.Property(row => row.Id).ValueGeneratedNever();
+            label.Property(row => row.Name).HasMaxLength(ProjectLabel.NameLimit);
+            label.Property(row => row.Revision).IsConcurrencyToken();
+            label.HasIndex(row => new { row.ProjectId, row.Name }).IsUnique();
+        });
         modelBuilder.Entity<TaskHistoryRow>(history =>
         {
             history.ToTable("task_history");

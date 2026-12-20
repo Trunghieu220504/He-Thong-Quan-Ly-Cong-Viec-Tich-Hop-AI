@@ -2,6 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NotificationBell } from './NotificationBell.tsx'
 import { getNotifications, markAllNotificationsAsRead, markNotificationAsRead } from '../api/notifications.ts'
@@ -38,7 +39,11 @@ afterEach(() => {
 
 async function openBell(data: NotificationsResponse) {
   client.setQueryData(['notifications', useAuthStore.getState().sessionVersion], data)
-  await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(NotificationBell))))
+  function CurrentRoute() {
+    return createElement('output', null, useLocation().pathname)
+  }
+  await act(async () => root.render(createElement(QueryClientProvider, { client },
+    createElement(MemoryRouter, {}, createElement(NotificationBell), createElement(CurrentRoute)))))
   const bell = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   await act(async () => bell.click())
   return bell
@@ -60,26 +65,20 @@ it('shows the empty menu without a badge and closes on outside click', async () 
   expect(host.querySelector('[role="menu"]')).toBeNull()
 })
 
-it('marks only an unread item, dispatches its task ID and refreshes the badge', async () => {
+it('marks an unread item, opens its task route and refreshes the badge', async () => {
   const read = { ...unread, id: 'n2', taskId: undefined, title: 'Đã xem', isRead: true }
   const bell = await openBell({ items: [unread, read], unreadCount: 1 })
   expect(bell.textContent).toBe('1')
-  const openTask = vi.fn()
-  window.addEventListener('pmai-open-task-detail', openTask)
-  try {
-    await act(async () => buttonWithText(read.title).click())
-    expect(markNotificationAsRead).not.toHaveBeenCalled()
-    expect(openTask).not.toHaveBeenCalled()
-    vi.mocked(getNotifications).mockResolvedValue({ items: [{ ...unread, isRead: true }, read], unreadCount: 0 })
-    await act(async () => buttonWithText(unread.title).click())
-    expect(markNotificationAsRead).toHaveBeenCalledOnce()
-    expect(markNotificationAsRead).toHaveBeenCalledWith(unread.id)
-    expect(openTask.mock.calls[0][0].detail).toEqual({ taskId: unread.taskId })
-    expect(getNotifications).toHaveBeenCalledOnce()
-    await vi.waitFor(() => expect(bell.textContent).toBe(''))
-  } finally {
-    window.removeEventListener('pmai-open-task-detail', openTask)
-  }
+  await act(async () => buttonWithText(read.title).click())
+  expect(markNotificationAsRead).not.toHaveBeenCalled()
+  expect(host.querySelector('output')?.textContent).toBe('/')
+  vi.mocked(getNotifications).mockResolvedValue({ items: [{ ...unread, isRead: true }, read], unreadCount: 0 })
+  await act(async () => buttonWithText(unread.title).click())
+  expect(markNotificationAsRead).toHaveBeenCalledOnce()
+  expect(markNotificationAsRead).toHaveBeenCalledWith(unread.id)
+  expect(host.querySelector('output')?.textContent).toBe(`/tasks/${unread.taskId}`)
+  expect(getNotifications).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(bell.textContent).toBe(''))
 })
 
 it('caps the badge at 9+ and clears it after marking all notifications read', async () => {
