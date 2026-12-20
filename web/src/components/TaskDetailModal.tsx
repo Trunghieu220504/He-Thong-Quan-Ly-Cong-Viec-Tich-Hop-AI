@@ -54,7 +54,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
   }, [task])
 
   // Lấy đánh giá rủi ro từ Risk AI
-  const { data: riskData, isLoading: isRiskLoading } = useQuery({
+  const { data: riskData, isLoading: isRiskLoading, isError: isRiskError, refetch: retryRisk } = useQuery({
     queryKey: ['task-risk', task?.id],
     queryFn: () => (task?.id ? getTaskRisk(task.id) : null),
     enabled: isOpen && !!task?.id,
@@ -138,6 +138,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
   }
 
   const renderRiskSection = () => {
+    if (isRiskError) return <p role="alert">AI chưa khả dụng. <button type="button" onClick={() => retryRisk()}>Thử lại</button></p>
     if (isRiskLoading) {
       return (
         <div className="risk-evaluation-box loading">
@@ -176,6 +177,9 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
         </div>
         <p className="risk-desc">
           Nguồn: {source}
+          {!topFactors?.length && ' · Chưa có giải thích'}
+          {!modelVersion && ' · Chưa có phiên bản mô hình'}
+          {!timestamp && ' · Chưa có thời điểm đánh giá'}
           {dataSource === 'simulated' ? ' · Dữ liệu mô phỏng (dự phòng)' : dataSource && ` · ${dataSource}`}
           {modelVersion && ` · Mô hình ${modelVersion}`}
           {timestamp && !Number.isNaN(timestamp.getTime()) && ` · ${timestamp.toLocaleString('vi-VN')}`}

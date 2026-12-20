@@ -1,3 +1,4 @@
+import { NotificationTask } from './components/NotificationTask'
 import { useState } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AppSidebar } from './components/AppSidebar.tsx'
@@ -17,6 +18,7 @@ function MainLayout() {
   return (
     <div className="app-workspace-body">
       <AppSidebar onOpenCreateProject={() => setIsCreateProjOpen(true)} />
+      <NotificationTask />
       <main className="app-main-content">
         <Outlet />
       </main>
