@@ -5,6 +5,7 @@ using Projects.Contracts;
 using SharedKernel;
 using TaskManagement.Application.Abstractions;
 using TaskManagement.Contracts.Events;
+using TaskManagement.Domain.Entities;
 using ContractStatus = TaskManagement.Contracts.ProjectTaskStatus;
 using DomainStatus = TaskManagement.Domain.Enums.ProjectTaskStatus;
 
@@ -46,6 +47,8 @@ public sealed class ChangeTaskStatusCommandHandler(
         // Ghi sự kiện vào outbox TRƯỚC khi lưu để nó nằm chung transaction với task; gửi tức thì sau khi lưu xong.
         if (previousStatus != task.Status)
         {
+            unitOfWork.AddAuditEntry(TaskAuditEntry.Create(task.Id, request.ActorId, "task.status.changed",
+                previousStatus.ToString(), task.Status.ToString()));
             outbox.Enqueue(new TaskStatusChangedIntegrationEvent(
                 Guid.NewGuid(), DateTime.UtcNow, task.Id, task.ProjectId, task.Title,
                 ToContract(previousStatus), ToContract(task.Status), task.AssigneeId,

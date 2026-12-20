@@ -2,6 +2,7 @@ using Application.Abstractions.CQRS;
 using Projects.Contracts;
 using SharedKernel;
 using TaskManagement.Application.Abstractions;
+using TaskManagement.Domain.Entities;
 
 namespace TaskManagement.Application.Tasks.DeleteTask;
 
@@ -28,7 +29,7 @@ public sealed class DeleteTaskCommandHandler(
         if (deleted.IsFailure)
             return Result.ValidationFailure(deleted.Error!);
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        unitOfWork.AddAuditEntry(TaskAuditEntry.Create(task.Id, request.ActorId, "task.deleted", null, null));
+        return await TaskConcurrency.SaveAsync(unitOfWork, cancellationToken);
     }
 }

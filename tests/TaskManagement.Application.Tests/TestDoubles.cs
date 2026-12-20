@@ -119,6 +119,7 @@ internal sealed class FakeTaskRepository : ITaskRepository
 
 internal sealed class FakeTaskUnitOfWork : ITaskManagementUnitOfWork
 {
+    public void AddAuditEntry(TaskAuditEntry entry) { }
     public int SuccessfulSaves { get; private set; }
     public Exception? Failure { get; set; }
     public List<string> Operations { get; } = [];
