@@ -18,7 +18,7 @@ using TaskManagement.Domain.Entities;
 
 namespace TaskManagement.Api.Endpoints;
 
-public static class TaskManagementEndpoints
+public static partial class TaskManagementEndpoints
 {
     public sealed record CreateTaskRequest(
         string Title, string? Description, string Priority, Guid? AssigneeId, DateTime? DueDate,
@@ -36,6 +36,7 @@ public static class TaskManagementEndpoints
     public static IEndpointRouteBuilder MapTaskManagementEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api").WithTags("Tasks").RequireAuthorization();
+        MapProjectLabels(group);
 
         group.MapPost("/projects/{projectId:guid}/tasks", async (
             Guid projectId, CreateTaskRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
