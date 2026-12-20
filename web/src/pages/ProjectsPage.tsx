@@ -7,11 +7,12 @@ import { PlusIcon, SearchIcon, UsersGroupIcon } from '../components/AppIcons.tsx
 
 export function ProjectsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['projects'],
-    queryFn: () => getProjects(),
+    queryKey: ['projects', page, search.trim()],
+    queryFn: () => getProjects(page, 20, search.trim()),
   })
 
   const projects = data?.items || []
@@ -48,7 +49,7 @@ export function ProjectsPage() {
               type="text"
               placeholder="Tìm kiếm dự án..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Tìm kiếm dự án" onChange={(e) => { setSearch(e.target.value); setPage(1) }}
               className="board-search-input"
             />
           </div>
@@ -83,7 +84,7 @@ export function ProjectsPage() {
 
         {!isLoading && !isError && projects.length === 0 && (
           <div className="status-state-box">
-            <h2 style={{ fontSize: '1.2rem', marginBottom: '8px' }}>Chưa có dự án nào</h2>
+            <h2 style={{ fontSize: '1.2rem', marginBottom: '8px' }}>{search ? "Không tìm thấy dự án phù hợp" : "Chưa có dự án nào"}</h2>
             <p className="state-description-text">
               Tạo không gian dự án đầu tiên để trải nghiệm bảng Kanban PMAI tích hợp AI.
             </p>
@@ -145,6 +146,11 @@ export function ProjectsPage() {
         )}
       </div>
 
+      <nav aria-label="Trang dự án" style={{display:'flex', justifyContent:'center', gap:12, flexWrap:'wrap'}}>
+        <button disabled={page === 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+        <span role="status">Trang {page} · {data?.totalCount ?? 0} dự án</span>
+        <button disabled={!data || page * 20 >= data.totalCount} onClick={() => setPage(page + 1)}>Trang sau</button>
+      </nav>
       <CreateProjectModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
