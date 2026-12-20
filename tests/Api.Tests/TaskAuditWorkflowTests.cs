@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TaskManagement.Application.Tasks.Collaboration;
+using TaskManagement.Contracts.Events;
 using TaskManagement.Infrastructure.Persistence;
 using static Api.Tests.WorkflowApiFactory;
 
@@ -40,8 +41,14 @@ public sealed class TaskAuditWorkflowTests
         var older = (await owner.GetFromJsonAsync<TaskAuditDto[]>(url + "/audit?page=2&pageSize=2"))!;
         Assert.Equal("task.created", Assert.Single(older).Action);
 
+        using var deleted = await owner.DeleteAsync(url);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
         await using var scope = api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TaskManagementDbContext>();
+        var deletion = await db.AuditEntries.SingleAsync(a => a.TaskId == taskId && a.Action == "task.deleted");
+        Assert.Equal(actor, deletion.ActorId);
+        Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.EventType == typeof(TaskDeletedIntegrationEvent).FullName));
         db.AuditEntries.Remove(await db.AuditEntries.SingleAsync(a => a.Id == older[0].Id));
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
     }

@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TaskManagement.Application.Tasks;
+using TaskManagement.Contracts.Events;
+using TaskManagement.Infrastructure.Persistence;
 using static Api.Tests.WorkflowApiFactory;
 
 namespace Api.Tests;
@@ -55,9 +59,37 @@ public sealed class TaskVersionWorkflowTests
             current = (await advance.Content.ReadFromJsonAsync<TaskDto>())!;
         }
         Assert.True(current.Version > original.Version);
+        var persisted = (await owner.GetFromJsonAsync<TaskDto>($"/api/tasks/{taskId}"))!;
+        Assert.Equal(current.Version, persisted.Version);
         using var stale = await MutateAsync(owner, operation, taskId, original.Version);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        Assert.Equivalent(current, await owner.GetFromJsonAsync<TaskDto>($"/api/tasks/{taskId}"));
+        Assert.Equivalent(persisted, await owner.GetFromJsonAsync<TaskDto>($"/api/tasks/{taskId}"));
+    }
+
+    [PostgresFact]
+    public async Task Two_updates_from_the_same_version_commit_only_one_status_event()
+    {
+        await using var api = new WorkflowApiFactory();
+        using var owner = api.CreateClient();
+        await LoginAsync(owner, "version-race@example.test");
+        var project = await CreateAsync(owner, "/api/projects", new { name = "Concurrent status" });
+        var task = await CreateAsync(owner, $"/api/projects/{project}/tasks", new { title = "Before", priority = "Low" });
+        var statusUrl = $"/api/tasks/{task}/status";
+
+        var updates = await Task.WhenAll(
+            owner.PatchAsJsonAsync(statusUrl, new { status = "InProgress", version = 1 }),
+            owner.PatchAsJsonAsync(statusUrl, new { status = "Done", version = 1 }));
+        using var winner = Assert.Single(updates, result => result.StatusCode == HttpStatusCode.OK);
+        using var loser = Assert.Single(updates, result => result.StatusCode == HttpStatusCode.Conflict);
+        var changed = (await winner.Content.ReadFromJsonAsync<TaskDto>())!;
+        Assert.Equal(2, changed.Version);
+        var persisted = (await owner.GetFromJsonAsync<TaskDto>($"/api/tasks/{task}"))!;
+        Assert.Equal(changed.Status, persisted.Status);
+        Assert.Equal(2, persisted.Version);
+
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TaskManagementDbContext>();
+        Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.EventType == typeof(TaskStatusChangedIntegrationEvent).FullName));
     }
 
     private static Task<HttpResponseMessage> MutateAsync(HttpClient client, string operation, Guid taskId, int? version)

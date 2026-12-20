@@ -10,6 +10,9 @@ internal sealed class TaskRepository(TaskManagementDbContext db) : ITaskReposito
     public Task<ProjectTask?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         db.Tasks.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
+    public Task<bool> HasChildrenAsync(Guid id, bool openOnly, CancellationToken cancellationToken) =>
+        db.Tasks.AnyAsync(t => t.ParentTaskId == id && (!openOnly || t.Status != ProjectTaskStatus.Done), cancellationToken);
+
     public Task<Guid[]> GetAssignedUserIdsAsync(Guid projectId, CancellationToken cancellationToken) =>
         db.Tasks.Where(t => t.ProjectId == projectId && t.AssigneeId.HasValue)
             .Select(t => t.AssigneeId!.Value).Distinct().ToArrayAsync(cancellationToken);
@@ -44,11 +47,14 @@ internal sealed class TaskRepository(TaskManagementDbContext db) : ITaskReposito
         }
 
         var total = await query.CountAsync(cancellationToken);
+        var offset = (page - 1L) * pageSize;
+        if (offset >= total)
+            return ([], total);
 
         var items = await query
             .OrderBy(t => t.CreatedAt)
             .ThenBy(t => t.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

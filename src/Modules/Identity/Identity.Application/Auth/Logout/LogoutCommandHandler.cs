@@ -19,8 +19,18 @@ public sealed class LogoutCommandHandler(
             return Result.Success();
 
         var session = await sessions.GetByTokenHashAsync(TokenHash.Compute(request.RefreshToken), cancellationToken);
-        session?.Revoke();
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (session is null || session.UserId != claims.UserId || !session.IsActive(DateTime.UtcNow))
+            return Result.Success();
+
+        session.Revoke();
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (RefreshSessionConcurrencyException)
+        {
+            return Result.Conflict("Phiên đã thay đổi. Hãy đăng xuất với phiên hiện tại.");
+        }
         return Result.Success();
     }
 }

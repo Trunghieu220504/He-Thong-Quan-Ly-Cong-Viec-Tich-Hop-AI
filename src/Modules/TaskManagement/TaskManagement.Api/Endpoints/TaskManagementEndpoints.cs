@@ -12,6 +12,7 @@ using TaskManagement.Application.Tasks.Collaboration;
 using TaskManagement.Application.Tasks.DeleteTask;
 using TaskManagement.Application.Tasks.GetProjectTasks;
 using TaskManagement.Application.Tasks.GetTaskById;
+using TaskManagement.Application.Tasks.SetTaskParent;
 
 using TaskManagement.Domain.Entities;
 
@@ -30,6 +31,7 @@ public static class TaskManagementEndpoints
     public sealed record ChangeTaskStatusRequest(string Status, int? Version = null);
 
     public sealed record AssignTaskRequest(Guid? AssigneeId, int? Version = null);
+    public sealed record SetTaskParentRequest(Guid? ParentTaskId, int? Version = null);
 
     public static IEndpointRouteBuilder MapTaskManagementEndpoints(this IEndpointRouteBuilder app)
     {
@@ -63,6 +65,14 @@ public static class TaskManagementEndpoints
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
             var result = await sender.Send(new GetTaskByIdQuery(taskId, userId), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
+
+        group.MapPatch("/tasks/{taskId:guid}/parent", async (
+            Guid taskId, SetTaskParentRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new SetTaskParentCommand(taskId, userId, req.ParentTaskId, req.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 

@@ -20,7 +20,9 @@ public static class DependencyInjection
         services.AddDbContext<TaskManagementDbContext>(o => o.UseNpgsql(
             connectionString,
             npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", TaskManagementDbContext.Schema)));
-        services.AddScoped<ITaskModuleApi, TaskModuleApi>();
+        services.AddScoped<TaskModuleApi>();
+        services.AddScoped<ITaskModuleApi>(sp => sp.GetRequiredService<TaskModuleApi>());
+        services.AddScoped<ITaskRiskSnapshotApi>(sp => sp.GetRequiredService<TaskModuleApi>());
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<ITaskCollaborationRepository, TaskCollaborationRepository>();
         services.AddScoped<ITaskManagementUnitOfWork>(sp => sp.GetRequiredService<TaskManagementDbContext>());
@@ -51,7 +53,8 @@ public static class DependencyInjection
         services.AddSingleton(new OutboxEventRegistry()
             .Register<TaskAssignedIntegrationEvent>()
             .Register<TaskStatusChangedIntegrationEvent>()
-            .Register<TaskDueSoonIntegrationEvent>());
+            .Register<TaskDueSoonIntegrationEvent>()
+            .Register<TaskDeletedIntegrationEvent>());
         services.AddSingleton<OutboxProcessor>();
         services.AddHostedService(sp => sp.GetRequiredService<OutboxProcessor>());
     }

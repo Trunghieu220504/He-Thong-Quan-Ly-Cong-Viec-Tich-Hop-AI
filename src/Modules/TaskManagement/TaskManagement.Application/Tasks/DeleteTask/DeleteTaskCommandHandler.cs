@@ -2,6 +2,7 @@ using Application.Abstractions.CQRS;
 using Projects.Contracts;
 using SharedKernel;
 using TaskManagement.Application.Abstractions;
+using TaskManagement.Contracts.Events;
 using TaskManagement.Domain.Entities;
 
 namespace TaskManagement.Application.Tasks.DeleteTask;
@@ -9,7 +10,8 @@ namespace TaskManagement.Application.Tasks.DeleteTask;
 public sealed class DeleteTaskCommandHandler(
     ITaskRepository tasks,
     ITaskManagementUnitOfWork unitOfWork,
-    IProjectsModuleApi projects)
+    IProjectsModuleApi projects,
+    IIntegrationEventOutbox outbox)
     : ICommandHandler<DeleteTaskCommand, Result>
 {
     public async Task<Result> Handle(DeleteTaskCommand request, CancellationToken cancellationToken)
@@ -25,11 +27,19 @@ public sealed class DeleteTaskCommandHandler(
         if (access.IsFailure)
             return access;
 
+        if (await tasks.HasChildrenAsync(task.Id, openOnly: false, cancellationToken))
+            return Result.Conflict("Gỡ hoặc xóa các công việc con trước khi xóa công việc cha.");
+
         var deleted = task.Delete(request.ActorId);
         if (deleted.IsFailure)
             return Result.ValidationFailure(deleted.Error!);
 
         unitOfWork.AddAuditEntry(TaskAuditEntry.Create(task.Id, request.ActorId, "task.deleted", null, null));
-        return await TaskConcurrency.SaveAsync(unitOfWork, cancellationToken);
+        outbox.Enqueue(new TaskDeletedIntegrationEvent(Guid.NewGuid(), task.DeletedAt!.Value, task.Id, task.ProjectId));
+        var saved = await TaskConcurrency.SaveAsync(unitOfWork, cancellationToken);
+        if (saved.IsFailure) return saved;
+
+        await outbox.DispatchAsync(cancellationToken);
+        return Result.Success();
     }
 }

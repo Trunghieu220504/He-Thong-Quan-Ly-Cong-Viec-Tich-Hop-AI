@@ -12,6 +12,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
     public const int InitialVersion = 1;
 
     public Guid ProjectId { get; private set; }
+    public Guid? ParentTaskId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string? Description { get; private set; }
     public ProjectTaskStatus Status { get; private set; }
@@ -162,6 +163,17 @@ public sealed class ProjectTask : AggregateRoot<Guid>
         MarkModified();
         return Result.Success();
     }
+
+    public void SetParent(Guid? parentTaskId)
+    {
+        if (ParentTaskId == parentTaskId)
+            return;
+
+        ParentTaskId = parentTaskId;
+        MarkModified();
+    }
+
+    public void RecordHierarchyChange() => MarkModified();
 
     /// <summary>Gán công việc cho một thành viên; <c>null</c> để bỏ gán.</summary>
     public Result Assign(Guid? assigneeId)

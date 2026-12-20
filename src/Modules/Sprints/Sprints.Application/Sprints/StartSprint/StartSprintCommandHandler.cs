@@ -1,6 +1,7 @@
 using Application.Abstractions.CQRS;
 using Projects.Contracts;
 using SharedKernel;
+using Sprints.Contracts;
 using Sprints.Application.Abstractions;
 
 namespace Sprints.Application.Sprints.StartSprint;
@@ -8,7 +9,8 @@ namespace Sprints.Application.Sprints.StartSprint;
 public sealed class StartSprintCommandHandler(
     IProjectsModuleApi projects,
     ISprintRepository sprints,
-    ISprintsUnitOfWork unitOfWork)
+    ISprintsUnitOfWork unitOfWork,
+    ISprintProgressRecorder progress)
     : ICommandHandler<StartSprintCommand, Result>
 {
     public async Task<Result> Handle(StartSprintCommand request, CancellationToken cancellationToken)
@@ -32,6 +34,7 @@ public sealed class StartSprintCommandHandler(
 
         try
         {
+            await progress.CaptureAsync(sprint, SprintProgressReason.Observed, taskId: null, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (DuplicateActiveSprintException)
