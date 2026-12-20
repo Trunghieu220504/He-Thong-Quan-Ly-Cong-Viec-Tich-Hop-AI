@@ -1,6 +1,7 @@
 using Application.Abstractions.CQRS;
 using Projects.Contracts;
 using SharedKernel;
+using Sprints.Contracts;
 using Sprints.Application.Abstractions;
 using Sprints.Domain.Enums;
 using TaskManagement.Contracts;
@@ -13,7 +14,7 @@ public sealed class RemoveTaskFromSprintCommandHandler(
     IProjectsModuleApi projects,
     ITaskModuleApi tasks,
     ISprintRepository sprints,
-    ISprintsUnitOfWork unitOfWork) : ICommandHandler<RemoveTaskFromSprintCommand, Result>
+    ISprintsUnitOfWork unitOfWork, ISprintProgressRecorder progress) : ICommandHandler<RemoveTaskFromSprintCommand, Result>
 {
     public async Task<Result> Handle(RemoveTaskFromSprintCommand request, CancellationToken cancellationToken)
     {
@@ -41,6 +42,7 @@ public sealed class RemoveTaskFromSprintCommandHandler(
 
         try
         {
+            await progress.CaptureAsync(sprint, SprintProgressReason.TaskRemoved, request.TaskId, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return Result.Success();
         }

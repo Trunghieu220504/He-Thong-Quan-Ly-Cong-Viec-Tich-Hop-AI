@@ -14,6 +14,7 @@ public sealed class SprintsDbContext : BaseDbContext, ISprintsUnitOfWork
 
     public DbSet<Sprint> Sprints => Set<Sprint>();
     public DbSet<SprintTask> SprintTasks => Set<SprintTask>();
+    internal DbSet<SprintProgressSample> Progress => Set<SprintProgressSample>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -49,5 +50,13 @@ public sealed class SprintsDbContext : BaseDbContext, ISprintsUnitOfWork
     {
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SprintsDbContext).Assembly);
+        modelBuilder.Entity<SprintProgressSample>(builder =>
+        {
+            builder.ToTable("sprint_progress");
+            builder.HasKey(sample => sample.Id);
+            builder.HasIndex(sample => new { sample.SprintId, sample.ObservedAtUtc });
+            builder.HasIndex(sample => new { sample.SprintId, sample.EventId }).IsUnique();
+            builder.HasOne<Sprint>().WithMany().HasForeignKey(sample => sample.SprintId);
+        });
     }
 }
