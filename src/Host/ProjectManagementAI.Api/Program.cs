@@ -29,6 +29,7 @@ using Notifications.Application;
 using Notifications.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.ValidateIntegrationEnvironment();
 
 // ---- Application layer: MediatR + FluentValidation của từng module ----
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblies(
@@ -125,11 +126,18 @@ if (corsOrigins.Length > 0)
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseReadinessHealthCheck>(DatabaseReadinessHealthCheck.Name, tags: [DatabaseReadinessHealthCheck.ReadyTag]);
 builder.Services.AddOpenApi();
+if (builder.Configuration.GetValue<bool>("Integration:Enabled"))
+{
+    builder.Services.AddHttpClient(nameof(IntegrationReadinessHealthCheck));
+    builder.Services.AddHealthChecks().AddCheck<IntegrationReadinessHealthCheck>(
+        "integration-dependencies", tags: [DatabaseReadinessHealthCheck.ReadyTag]);
+}
 
 var app = builder.Build();
 
 // Tự migrate nếu Database:MigrateOnStartup=true (mặc định tắt). Chạy trước khi nhận request.
 await app.MigrateDatabasesAsync();
+await app.SeedIntegrationEnvironmentAsync();
 
 if (app.Environment.IsDevelopment())
 {

@@ -20,6 +20,11 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Project Management AI - AI Service", version="0.2.0", lifespan=lifespan)
 
 
+@app.get("/health")
+def health_live():
+    return {"status": "alive"}
+
+
 @app.get("/health/ready")
 def health_ready():
     if store.get() is None:

@@ -60,6 +60,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Api.Tests/Api.Tests.csproj" />
     <Project Path="tests/Sprints.Tests/Sprints.Tests.csproj" />
+    <Project Path="tests/IntegrationEnvironment.Tests/IntegrationEnvironment.Tests.csproj" />
     <Project Path="tests/TaskManagement.Application.Tests/TaskManagement.Application.Tests.csproj" />
     <Project Path="tests/ArchitectureTests/ArchitectureTests.csproj" />
     <Project Path="tests/EventBus.Tests/EventBus.Tests.csproj" />

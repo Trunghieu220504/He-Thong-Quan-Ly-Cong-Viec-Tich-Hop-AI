@@ -150,6 +150,9 @@ class ModelStore:
         try:
             require_approved = os.getenv("MODEL_REQUIRE_APPROVED") == "1"
             expected_sha = os.getenv("MODEL_SHA256", "").strip().lower()
+            expected_version = os.getenv("MODEL_VERSION", "").strip()
+            if expected_version and not expected_sha:
+                raise ValueError("MODEL_VERSION requires MODEL_SHA256")
             if require_approved and not expected_sha:
                 raise ValueError("MODEL_SHA256 là bắt buộc cho môi trường triển khai.")
             with path.open("rb") as artifact:
@@ -164,6 +167,8 @@ class ModelStore:
                 if payload.get("sklearn_version") != sklearn.__version__:
                     raise ValueError("Phiên bản scikit-learn của gói không khớp runtime.")
             model = RiskModel(payload)
+            if expected_version and model.version != expected_version:
+                raise ValueError("Model version does not match MODEL_VERSION")
             if require_approved:
                 model.validate_for_deployment()
                 model.approved_for_alerts = True

@@ -21,6 +21,14 @@ _model_dir: Path | None = None
 
 def pytest_configure(config):
     global _model_dir
+    if os.environ.get("AI_TEST_MODEL_MODE") == "supplied":
+        required = ("MODEL_PATH", "MODEL_VERSION", "MODEL_SHA256")
+        missing = [key for key in required if not os.environ.get(key)]
+        if missing:
+            raise RuntimeError(f"Supplied-model acceptance requires: {', '.join(missing)}")
+        if not Path(os.environ["MODEL_PATH"]).is_file():
+            raise RuntimeError("Supplied model artifact does not exist; training fallback is forbidden")
+        return
     from scripts.train import build, save
 
     _model_dir = Path(tempfile.mkdtemp(prefix="risk-model-"))

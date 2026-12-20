@@ -1,0 +1,8 @@
+[
+  {"id":"identity-reset", "owner":"Identity @Trunghieu220504", "status":"unverified", "reason":"Password recovery is implemented with HTTP regression tests; candidate-specific PostgreSQL/browser acceptance evidence is still required."},
+  {"id":"project-milestones", "owner":"Projects @Hai249", "status":"unverified", "reason":"Reconcile milestone scope with the agreed contract and provide real PostgreSQL/API role evidence; do not infer absence from the old feature branch."},
+  {"id":"task-subtasks", "owner":"TaskManagement @Hai249", "status":"unverified", "reason":"Task hierarchy is implemented with HTTP tests; candidate-specific PostgreSQL/browser acceptance remains unverified."},
+  {"id":"task-labels", "owner":"TaskManagement @Hai249", "status":"unverified", "reason":"Task labels are implemented; deployed role/isolation acceptance evidence is still required."},
+  {"id":"task-comments", "owner":"TaskManagement @Hai249", "status":"unverified", "reason":"Task collaboration endpoints are implemented; deployed author/role acceptance evidence is still required."},
+  {"id":"task-files", "owner":"TaskManagement @Hai249; deployment storage owner", "status":"unverified", "reason":"Reconcile the attachment implementation with private object storage, agreed limits and cross-project candidate acceptance."}
+]

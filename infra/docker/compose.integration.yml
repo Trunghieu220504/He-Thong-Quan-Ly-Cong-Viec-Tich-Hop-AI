@@ -1,0 +1,115 @@
+name: pmai-integration
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pmai
+      POSTGRES_USER: pmai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pmai -d pmai"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+  storage:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY:?Set STORAGE_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY}
+    volumes: ["objects:/data"]
+    networks: [backend]
+  storage-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    environment:
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:?Set STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-integration-files}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        attempts=0
+        until mc alias set local http://storage:9000 "$$STORAGE_ACCESS_KEY" "$$STORAGE_SECRET_KEY" >/dev/null 2>&1 && mc ready local; do
+          attempts=$$((attempts + 1))
+          if [ "$$attempts" -ge 30 ]; then echo 'Private storage initialization failed' >&2; exit 1; fi
+          sleep 2
+        done
+        mc mb --ignore-existing "local/$$STORAGE_BUCKET"
+        mc anonymous set none "local/$$STORAGE_BUCKET"
+    depends_on: [storage]
+    networks: [backend]
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports: ["127.0.0.1:${MAIL_UI_PORT:-18025}:8025"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8025/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend, edge]
+  ai-service:
+    build:
+      context: ../../ai-service
+      dockerfile: Dockerfile.integration
+    environment:
+      MODEL_PATH: /models/risk_model.joblib
+      MODEL_VERSION: ${MODEL_VERSION:?Set the version supplied by the model owner}
+      MODEL_REQUIRE_APPROVED: "1"
+      MODEL_SHA256: ${MODEL_SHA256:?Set the SHA256 supplied by the model owner}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-integration-files}
+    volumes:
+      - type: bind
+        source: ${MODEL_FILE:?Set the absolute path to the supplied model}
+        target: /models/risk_model.joblib
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [backend]
+  api:
+    build:
+      context: ../..
+      dockerfile: src/Host/ProjectManagementAI.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Integration
+      Cors__AllowedOrigins__0: http://127.0.0.1:4173
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=pmai;Username=pmai;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      Jwt__SecretKey: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      Jwt__Issuer: ProjectManagementAI
+      Jwt__Audience: ProjectManagementAI.Client
+      Database__MigrateOnStartup: "true"
+      Integration__Enabled: "true"
+      Integration__SeedPassword: ${INTEGRATION_SEED_PASSWORD:?Set INTEGRATION_SEED_PASSWORD}
+      Storage__Endpoint: http://storage:9000
+      Storage__Bucket: ${STORAGE_BUCKET:-integration-files}
+      Storage__AccessKey: ${STORAGE_ACCESS_KEY:?Set STORAGE_ACCESS_KEY}
+      Storage__SecretKey: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY}
+      Smtp__Host: mailhog
+      Smtp__Port: "1025"
+      Smtp__From: integration@example.test
+      AiService__BaseUrl: http://ai-service:8000
+    ports: ["127.0.0.1:${API_PORT:-15000}:5000"]
+    healthcheck:
+      test: ["CMD", "bash", "/app/api-healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+      mailhog:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    networks: [backend, edge]
+volumes:
+  pgdata:
+  objects:
+networks:
+  backend:
+    internal: true
+  edge:

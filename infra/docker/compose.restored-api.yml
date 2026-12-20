@@ -1,0 +1,4 @@
+services:
+  api:
+    environment:
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=restored;Username=pmai;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}

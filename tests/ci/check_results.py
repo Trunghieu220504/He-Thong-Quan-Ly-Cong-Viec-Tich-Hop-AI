@@ -1,0 +1,61 @@
+"""Fail closed on absent, empty, failed or skipped JUnit acceptance results."""
+import sys
+import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+REQUIRED_JSON_CASES = {
+    'management-resilience.json': {f'{service}-{phase}' for service in ('ai-service', 'mailhog')
+                                   for phase in ('management-during-outage', 'recovered')} | {'api-hosted-worker-restart'},
+    'deployment-security.json': {'https-liveness', 'https-readiness', 'https-web-csp-hsts', 'http-to-https',
+                                 'cors-allowed-origin', 'cors-denied-origin'},
+    'rollback-rehearsal.json': {'pre-upgrade-backup', 'upgraded-data-preserved', 'candidate-restart',
+                               'previous-app-model-compatible-with-upgraded-db', 'latest-backup-restored-to-new-db'},
+    'storage-privacy.json': {'authenticated-object-write-read', 'anonymous-object-access-denied'},
+}
+
+
+def check_report(path):
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"Required report is missing: {path}")
+    if path.suffix == '.json':
+        results = json.loads(path.read_text(encoding='utf-8-sig'))
+        if not isinstance(results, list) or not results:
+            raise ValueError(f"Required report has no test cases: {path}")
+        identifiers = []
+        for result in results:
+            if not isinstance(result, dict) or not result.get('case') or not result.get('owner'):
+                raise ValueError(f"Required report has an invalid case or missing owner: {path}")
+            if result.get('status') != 'passed':
+                raise ValueError(f"Required case did not pass: {result['case']} [{result['owner']}]")
+            identifiers.append(result['case'])
+        if len(set(identifiers)) != len(identifiers):
+            raise ValueError(f"Required report contains duplicate cases: {path}")
+        expected = REQUIRED_JSON_CASES.get(path.name, set())
+        if not expected.issubset(identifiers):
+            raise ValueError(f"Required acceptance cases are absent: {path}")
+        return len(results)
+    root = ET.parse(path).getroot()
+    cases = list(root.iter("testcase"))
+    if not cases:
+        raise ValueError(f"Required report has no test cases: {path}")
+    for suite in root.iter():
+        if suite.tag in ("testsuites", "testsuite"):
+            for field in ("failures", "errors", "skipped", "disabled"):
+                if int(suite.attrib.get(field, 0)) > 0:
+                    raise ValueError(f"Required report contains {field}: {path}")
+    for case in cases:
+        if any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
+            raise ValueError(f"Required case did not pass: {case.attrib.get('name', '<unnamed>')}")
+    return len(cases)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        raise SystemExit("At least one required JUnit report is mandatory")
+    try:
+        for report in sys.argv[1:]:
+            print(f"PASS {report}: {check_report(report)} non-skipped test cases")
+    except (OSError, ValueError, ET.ParseError) as error:
+        raise SystemExit(str(error)) from error
