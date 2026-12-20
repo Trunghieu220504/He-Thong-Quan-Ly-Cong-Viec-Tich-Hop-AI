@@ -46,7 +46,8 @@ public sealed class GetProjectTasksQueryHandler(
 
         var (items, total) = await tasks.GetPageByProjectAsync(
             request.ProjectId, status, priority, request.AssigneeId, request.Search,
-            request.DueFrom, request.DueTo, request.Label, request.Page, request.PageSize, cancellationToken, searchAssignees);
+            GetProjectTasksQuery.NormalizeUtc(request.DueFrom), GetProjectTasksQuery.NormalizeUtc(request.DueTo),
+            request.Label, request.Page, request.PageSize, cancellationToken, searchAssignees);
 
         var assigneeIds = items.Select(task => task.AssigneeId).OfType<Guid>().Distinct().ToArray();
         assignees ??= assigneeIds.Length == 0
