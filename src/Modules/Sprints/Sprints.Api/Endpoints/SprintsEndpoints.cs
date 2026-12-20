@@ -123,6 +123,21 @@ public static class SprintsEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 
+        group.MapGet("/sprints/{id:guid}/burndown/history", async (
+            Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct, string timeZone = "Asia/Ho_Chi_Minh") =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new GetSprintProgressQuery(id, userId, timeZone), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
+
+        group.MapGet("/sprints/{id:guid}/workload", async (Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new GetSprintWorkloadQuery(id, userId), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
+
         return app;
     }
 

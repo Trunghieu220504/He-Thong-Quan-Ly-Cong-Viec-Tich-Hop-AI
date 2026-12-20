@@ -11,7 +11,7 @@ public enum ProjectTaskStatus
 }
 
 /// <summary>Thông tin tóm tắt của task cho module khác; AssigneeId/DueDate có thể null.</summary>
-public sealed record TaskSummary(
+public sealed partial record TaskSummary(
     Guid Id,
     Guid ProjectId,
     ProjectTaskStatus Status,

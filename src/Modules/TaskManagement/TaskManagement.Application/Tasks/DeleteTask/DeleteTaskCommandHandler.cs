@@ -2,13 +2,15 @@ using Application.Abstractions.CQRS;
 using Projects.Contracts;
 using SharedKernel;
 using TaskManagement.Application.Abstractions;
+using TaskManagement.Contracts.Events;
 
 namespace TaskManagement.Application.Tasks.DeleteTask;
 
 public sealed class DeleteTaskCommandHandler(
     ITaskRepository tasks,
     ITaskManagementUnitOfWork unitOfWork,
-    IProjectsModuleApi projects)
+    IProjectsModuleApi projects,
+    IIntegrationEventOutbox? outbox = null)
     : ICommandHandler<DeleteTaskCommand, Result>
 {
     public async Task<Result> Handle(DeleteTaskCommand request, CancellationToken cancellationToken)
@@ -28,7 +30,9 @@ public sealed class DeleteTaskCommandHandler(
         if (deleted.IsFailure)
             return Result.ValidationFailure(deleted.Error!);
 
+        outbox?.Enqueue(new TaskDeletedIntegrationEvent(Guid.NewGuid(), task.DeletedAt!.Value, task.Id, task.ProjectId));
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (outbox is not null) await outbox.DispatchAsync(cancellationToken);
         return Result.Success();
     }
 }

@@ -15,3 +15,27 @@ public interface ISprintsModuleApi
         Guid projectId,
         CancellationToken cancellationToken = default);
 }
+
+public enum SprintProgressReason
+{
+    Observed,
+    TaskAdded,
+    TaskRemoved,
+    TaskStatusChanged,
+    TaskDeleted,
+    SprintCompleted
+}
+
+public sealed record SprintDailyPoint(DateOnly Date, DateTime ObservedAtUtc, int Total, int Completed, int Remaining);
+public sealed record SprintScopeChange(DateTime ObservedAtUtc, Guid TaskId, SprintProgressReason Reason, int Total);
+public sealed record SprintProgressReport(Guid SprintId, string TimeZone, DateTime AsOfUtc,
+    IReadOnlyList<SprintDailyPoint> Points, IReadOnlyList<SprintScopeChange> ScopeChanges);
+public sealed record SprintAssigneeWorkload(Guid? AssigneeId, int Tasks, int RemainingTasks,
+    double? RemainingHours, int WorkItemsWithUnknownHours);
+public sealed record SprintWorkloadReport(Guid SprintId, DateTime AsOfUtc, IReadOnlyList<SprintAssigneeWorkload> Assignees);
+
+public interface ISprintProgressReadApi
+{
+    Task<SprintProgressReport> GetProgressAsync(Guid sprintId, TimeZoneInfo timeZone, CancellationToken ct = default);
+    Task<SprintWorkloadReport?> GetWorkloadAsync(Guid sprintId, CancellationToken ct = default);
+}

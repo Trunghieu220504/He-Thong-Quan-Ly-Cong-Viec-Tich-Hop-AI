@@ -1,10 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="9.0.8" />
     <ProjectReference Include="..\Sprints.Application\Sprints.Application.csproj" />
     <ProjectReference Include="..\Sprints.Domain\Sprints.Domain.csproj" />
     <ProjectReference Include="..\Sprints.Contracts\Sprints.Contracts.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Infrastructure.Persistence\Infrastructure.Persistence.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\EventBus\EventBus.csproj" />
   </ItemGroup>
 
   <ItemGroup>
