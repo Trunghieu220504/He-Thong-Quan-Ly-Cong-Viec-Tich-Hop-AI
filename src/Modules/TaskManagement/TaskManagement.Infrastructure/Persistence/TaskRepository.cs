@@ -47,11 +47,14 @@ internal sealed class TaskRepository(TaskManagementDbContext db) : ITaskReposito
         }
 
         var total = await query.CountAsync(cancellationToken);
+        var offset = (page - 1L) * pageSize;
+        if (offset >= total)
+            return ([], total);
 
         var items = await query
             .OrderBy(t => t.CreatedAt)
             .ThenBy(t => t.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

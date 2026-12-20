@@ -9,3 +9,6 @@ public interface IIdentityUnitOfWork
 
 public sealed class DuplicateEmailException(Exception inner)
     : Exception("Email đã được sử dụng.", inner);
+
+public sealed class PasswordResetTokenConcurrencyException(Exception inner)
+    : Exception("The password reset token was already changed.", inner);

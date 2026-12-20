@@ -35,8 +35,12 @@ def test_response_keeps_risk_and_only_adds_fields():
               "days_until_due": 4, "progress_percent": 40},
     ).json()
 
-    assert set(body) == {"risk", "probability", "model_version", "top_factors", "data_source", "predicted_at_utc"}
+    assert set(body) == {
+        "risk", "probability", "model_version", "top_factors", "data_source", "predicted_at_utc",
+        "approved_for_alerts",
+    }
     assert body["data_source"] == "simulated"
+    assert body["approved_for_alerts"] is False
     assert body["predicted_at_utc"].endswith("Z")
     assert body["risk"] in {"low", "medium", "high"}
     assert isinstance(body["probability"], float) and 0 <= body["probability"] <= 1

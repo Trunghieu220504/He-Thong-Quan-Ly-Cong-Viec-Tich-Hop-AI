@@ -43,7 +43,7 @@ internal sealed class HttpRiskAiClient(HttpClient http, ILogger<HttpRiskAiClient
             }
 
             return new RiskAiResult(request.TaskId, risk, body?.TopFactors,
-                body?.ModelVersion, body?.DataSource, body?.PredictedAtUtc);
+                body?.ModelVersion, body?.DataSource, body?.PredictedAtUtc, body?.ApprovedForAlerts == true);
         }
         catch (HttpRequestException ex)
         {
@@ -65,5 +65,5 @@ internal sealed class HttpRiskAiClient(HttpClient http, ILogger<HttpRiskAiClient
 
     private sealed record PredictDelayResponse(
         string? Risk, IReadOnlyList<RiskFactor>? TopFactors,
-        string? ModelVersion, string? DataSource, DateTimeOffset? PredictedAtUtc);
+        string? ModelVersion, string? DataSource, DateTimeOffset? PredictedAtUtc, bool ApprovedForAlerts);
 }
