@@ -39,6 +39,19 @@ public sealed class ChangeTaskStatusCommandHandler(
 
         TaskParsing.TryParseStatus(request.Status, out var status);
         var previousStatus = task.Status;
+        if (previousStatus != status && status == DomainStatus.Done &&
+            await tasks.HasChildrenAsync(task.Id, openOnly: true, cancellationToken))
+            return Result<TaskDto>.Conflict("Hoàn thành công việc con trước khi hoàn thành công việc cha.");
+
+        if (previousStatus == DomainStatus.Done && status != DomainStatus.Done &&
+            task.ParentTaskId is { } parentId)
+        {
+            var parent = await tasks.GetByIdAsync(parentId, cancellationToken);
+            if (parent?.Status == DomainStatus.Done)
+                return Result<TaskDto>.Conflict("Mở lại công việc cha trước khi mở lại công việc con.");
+            parent?.RecordHierarchyChange();
+        }
+
         var changed = task.ChangeStatus(status);
         if (changed.IsFailure)
             return Result<TaskDto>.ValidationFailure(changed.Error!);

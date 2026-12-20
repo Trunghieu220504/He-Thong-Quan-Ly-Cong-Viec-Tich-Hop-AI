@@ -25,13 +25,8 @@ public sealed class RefreshTokenCommandHandler(
             return Result<AuthTokens>.Failure(InvalidToken);
 
         var session = await sessions.GetByTokenHashAsync(TokenHash.Compute(request.RefreshToken), cancellationToken);
-        if (session is null || !session.IsActive(DateTime.UtcNow))
-        {
-            if (session is not null)
-                await sessions.RevokeAllForUserAsync(session.UserId, cancellationToken);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (session is null || session.UserId != claims.UserId || !session.IsActive(DateTime.UtcNow))
             return Result<AuthTokens>.Failure(InvalidToken);
-        }
 
         var user = await users.GetByIdAsync(claims.UserId, cancellationToken);
         if (user is null)
@@ -45,7 +40,14 @@ public sealed class RefreshTokenCommandHandler(
         var next = RefreshSession.Create(user.Id, TokenHash.Compute(tokens.RefreshToken), nextClaims.ExpiresAtUtc);
         session.Revoke(next.Id);
         sessions.Add(next);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (RefreshSessionConcurrencyException)
+        {
+            return Result<AuthTokens>.Failure(InvalidToken);
+        }
         return Result<AuthTokens>.Success(tokens);
     }
 }

@@ -94,6 +94,8 @@ internal sealed class FakeTaskRepository : ITaskRepository
     public Task<ProjectTask?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Tasks.SingleOrDefault(t => t.Id == id && !t.IsDeleted)); // như query filter xóa mềm của EF
     public void Add(ProjectTask task) => Tasks.Add(task);
+    public Task<bool> HasChildrenAsync(Guid id, bool openOnly, CancellationToken ct) =>
+        Task.FromResult(Tasks.Any(t => !t.IsDeleted && t.ParentTaskId == id && (!openOnly || t.Status != ProjectTaskStatus.Done)));
     public Task<Guid[]> GetAssignedUserIdsAsync(Guid projectId, CancellationToken cancellationToken) =>
         Task.FromResult(Tasks.Where(t => t.ProjectId == projectId && !t.IsDeleted).Select(t => t.AssigneeId).OfType<Guid>().Distinct().ToArray());
     public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(

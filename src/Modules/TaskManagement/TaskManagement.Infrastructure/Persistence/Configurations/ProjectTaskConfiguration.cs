@@ -14,6 +14,7 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
 
         // ProjectId, AssigneeId, CreatedBy chỉ là Guid tham chiếu: không FK sang schema của module khác.
         builder.Property(t => t.ProjectId).IsRequired();
+        builder.HasOne<ProjectTask>().WithMany().HasForeignKey(t => t.ParentTaskId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(t => t.Title).HasMaxLength(ProjectTask.TitleMaxLength).IsRequired();
         builder.Property(t => t.Description).HasMaxLength(ProjectTask.DescriptionMaxLength);
         builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(20).IsRequired();

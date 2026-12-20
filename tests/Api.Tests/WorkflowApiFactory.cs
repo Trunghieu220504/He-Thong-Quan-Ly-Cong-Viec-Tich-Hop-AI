@@ -50,6 +50,7 @@ internal class WorkflowApiFactory : WebApplicationFactory<Program>
             ["Smtp:Host"] = "127.0.0.1",
             ["Smtp:Port"] = _smtpPort?.ToString() ?? Environment.GetEnvironmentVariable("WORKFLOW_TEST_SMTP_PORT") ?? "1"
         };
+        settings["Sprints:ProgressSamplingEnabled"] = "false";
         if (_aiService is not null)
         {
             settings["AiService:BaseUrl"] = _aiService.AbsoluteUri;

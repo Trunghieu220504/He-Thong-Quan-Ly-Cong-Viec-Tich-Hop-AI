@@ -110,6 +110,9 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasDefaultValue("");
 
+                    b.Property<Guid?>("ParentTaskId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Priority")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -147,6 +150,8 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("DueDate");
+
+                    b.HasIndex("ParentTaskId");
 
                     b.HasIndex("ProjectId", "Status");
 
@@ -277,6 +282,14 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProjectId", "RecordedAtUtc", "TaskId", "Version");
 
                     b.ToTable("task_history", "tasks");
+                });
+
+            modelBuilder.Entity("TaskManagement.Domain.Entities.ProjectTask", b =>
+                {
+                    b.HasOne("TaskManagement.Domain.Entities.ProjectTask", null)
+                        .WithMany()
+                        .HasForeignKey("ParentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }
