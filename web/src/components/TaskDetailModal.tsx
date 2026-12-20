@@ -187,6 +187,9 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
         </div>
         <p className="risk-desc">
           Nguồn: {source}
+          {!topFactors?.length && ' · Chưa có giải thích'}
+          {!modelVersion && ' · Chưa có phiên bản mô hình'}
+          {(!timestamp || Number.isNaN(timestamp.getTime())) && ' · Chưa có thời điểm đánh giá'}
           {dataSource === 'simulated' ? ' · Dữ liệu mô phỏng (dự phòng)' : dataSource && ` · ${dataSource}`}
           {modelVersion && ` · Mô hình ${modelVersion}`}
           {timestamp && !Number.isNaN(timestamp.getTime()) && ` · ${timestamp.toLocaleString('vi-VN')}`}
