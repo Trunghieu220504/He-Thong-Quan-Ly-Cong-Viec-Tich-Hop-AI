@@ -11,12 +11,13 @@ public enum ProjectTaskStatus
 }
 
 /// <summary>Thông tin tóm tắt của task cho module khác; AssigneeId/DueDate có thể null.</summary>
-public sealed partial record TaskSummary(
+public sealed record TaskSummary(
     Guid Id,
     Guid ProjectId,
     ProjectTaskStatus Status,
     DateTime? DueDate,
-    Guid? AssigneeId, double? EstimatedHours = null, int ProgressPercent = 0);
+    Guid? AssigneeId, double? EstimatedHours = null, int ProgressPercent = 0, int Version = 1, string? Title = null,
+    Guid? ParentTaskId = null);
 
 /// <summary>Kết quả đếm theo trạng thái; Total là số task tìm thấy (= Todo + InProgress + Done).</summary>
 public sealed record TaskStatusCounts(int Total, int Todo, int InProgress, int Done);

@@ -46,13 +46,14 @@ export function useNotificationSync() {
 
   useEffect(() => {
     if (IS_MOCK || !isAuthenticated || !hasToken) return
+    const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['notifications', sessionVersion] }) }
     return startNotificationHub(HUB_URL, sessionVersion, (dto) => {
       const item = toNotificationItem(dto)
       const seen = seenNotificationIdsRef.current
       if (!item.isRead && !seen.has(item.id)) triggerToastForNotification(item)
       seen.add(item.id)
-      void queryClient.invalidateQueries({ queryKey: ['notifications', sessionVersion] })
-    })
+      refresh()
+    }, refresh)
   }, [isAuthenticated, hasToken, sessionVersion, queryClient])
 
   return {

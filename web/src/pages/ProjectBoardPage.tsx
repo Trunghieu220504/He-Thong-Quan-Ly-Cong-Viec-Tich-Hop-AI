@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/client.ts'
 import { getProjectDashboard } from '../api/dashboard.ts'
 import { getProject } from '../api/projects.ts'
-import { getTasks, updateTaskStatus } from '../api/tasks.ts'
+import { getTaskPage, updateTaskStatus } from '../api/tasks.ts'
 import { CreateTaskModal } from '../components/CreateTaskModal.tsx'
 import { KanbanColumn } from '../components/KanbanColumn.tsx'
 import { ProjectMembersModal } from '../components/ProjectMembersModal.tsx'
@@ -71,7 +71,26 @@ function ProjectBoard({ projectId }: { projectId: string }) {
   // Bộ lọc linh hoạt: Từ khóa, Thành viên được chọn, Bộ lọc nhanh
   const [searchKeyword, setSearchKeyword] = useState('')
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string | null>(null)
-  const [quickFilter, setQuickFilter] = useState<'all' | 'my' | 'high_priority' | 'high_risk'>('all')
+  const [quickFilter, setQuickFilter] = useState<'all' | 'my' | 'high_priority'>('all')
+
+  const [label, setLabel] = useState('')
+  const [page, setPage] = useState(1)
+  const [filters, setFilters] = useState({ search: '', label: '' })
+  useEffect(() => {
+    if (filters.search === searchKeyword.trim() && filters.label === label.trim()) return
+    const timer = window.setTimeout(() => {
+      setFilters({ search: searchKeyword.trim(), label: label.trim() })
+      setPage(1)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [searchKeyword, label, filters])
+  const pageSize = 20
+  const taskFilters = {
+    ...filters,
+    assigneeId: (quickFilter === 'my' ? user?.id : selectedAssigneeId) ?? undefined,
+    priority: quickFilter === 'high_priority' ? 'High' as const : undefined,
+  }
+  const taskPageKey = ['tasks', projectId, page, taskFilters]
 
   // Lắng nghe sự kiện click nút Create ở top navbar
   useEffect(() => {
@@ -102,15 +121,21 @@ function ProjectBoard({ projectId }: { projectId: string }) {
 
   // Lấy danh sách task thực tế của dự án
   const {
-    data: tasks = [],
+    data: taskPage,
     isLoading: isTasksLoading,
     isError: isTasksError,
     error: tasksError,
   } = useQuery({
-    queryKey: ['tasks', projectId],
-    queryFn: () => getTasks(projectId!, 1, 100),
+    queryKey: taskPageKey,
+    queryFn: () => getTaskPage(projectId, page, pageSize, taskFilters),
     enabled: !!projectId,
   })
+
+  const tasks = taskPage?.items ?? []
+  const pages = Math.max(1, Math.ceil((taskPage?.totalCount ?? 0) / pageSize))
+  useEffect(() => {
+    if (taskPage && page > pages) setPage(pages)
+  }, [taskPage, page, pages])
 
   const dashboard = useQuery({
     queryKey: ['dashboard', projectId],
@@ -140,17 +165,18 @@ function ProjectBoard({ projectId }: { projectId: string }) {
     onMutate: async ({ taskId, status }) => {
       setErrorMessage(null)
       await queryClient.cancelQueries({ queryKey: ['tasks', projectId] })
-      const previousTasks = queryClient.getQueryData<TaskItem[]>(['tasks', projectId]) || []
-      queryClient.setQueryData<TaskItem[]>(['tasks', projectId], (old = []) =>
-        old.map((t) => (t.id === taskId ? { ...t, status } : t)),
-      )
-      return { previous: previousTasks.find((item) => item.id === taskId) }
+      const previous = tasks.find(item => item.id === taskId)
+      queryClient.setQueryData<typeof taskPage>(taskPageKey, old => old && ({
+        ...old, items: old.items.map(item => item.id === taskId ? { ...item, status } : item),
+      }))
+      return { previous, key: taskPageKey }
     },
     onError: (err, { taskId }, context) => {
       const previous = context?.previous
       if (previous) {
-        queryClient.setQueryData<TaskItem[]>(['tasks', projectId], (items) =>
-          items?.map((item) => item.id === taskId ? previous : item))
+        queryClient.setQueryData<typeof taskPage>(context.key, old => old && ({
+          ...old, items: old.items.map(item => item.id === taskId ? previous : item),
+        }))
       }
       setErrorMessage(
         err instanceof ApiError && err.status === 409
@@ -198,32 +224,6 @@ function ProjectBoard({ projectId }: { projectId: string }) {
     })
   }, [project?.members])
 
-  // Lọc task linh hoạt theo từ khóa, thành viên, và bộ lọc nhanh
-  const filteredTasks = useMemo(() => {
-    return tasks.filter((t) => {
-      if (searchKeyword.trim()) {
-        const kw = searchKeyword.toLowerCase()
-        const matchTitle = t.title.toLowerCase().includes(kw)
-        const matchDesc = t.description?.toLowerCase().includes(kw) || false
-        const matchAssignee = t.assigneeName?.toLowerCase().includes(kw) || false
-        if (!matchTitle && !matchDesc && !matchAssignee && !t.id.toLowerCase().includes(kw)) return false
-      }
-
-      if (selectedAssigneeId) {
-        if (t.assigneeId !== selectedAssigneeId) return false
-      }
-
-      if (quickFilter === 'my') {
-        if (t.assigneeId !== user?.id && !t.assigneeName?.includes(user?.displayName || '')) return false
-      }
-      if (quickFilter === 'high_priority') {
-        if (t.priority !== 'High') return false
-      }
-
-      return true
-    })
-  }, [tasks, searchKeyword, selectedAssigneeId, quickFilter, user?.id, user?.displayName])
-
   const handleDragStart = (event: DragStartEvent) => {
     if (isViewer) return
     const currentTask = tasks.find((t) => t.id === event.active.id)
@@ -247,7 +247,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
     }
   }
 
-  if (isProjectLoading || isTasksLoading) {
+  if (isProjectLoading) {
     return (
       <div className="board-page-main-wrapper">
         <div className="status-state-box">
@@ -258,7 +258,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
     )
   }
 
-  if (isProjectError || isTasksError || !project) {
+  if (isProjectError || !project) {
     const errorText =
       (projectError instanceof Error ? projectError.message : '') ||
       (tasksError instanceof Error ? tasksError.message : '') ||
@@ -315,6 +315,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
               type="button"
               onClick={() => setIsCreateOpen(true)}
               className="primary-accent-btn"
+              disabled={isViewer}
               title="Tạo công việc"
             >
               <PlusIcon />
@@ -359,7 +360,9 @@ function ProjectBoard({ projectId }: { projectId: string }) {
             <SearchIcon className="search-icon-inside" />
             <input
               type="text"
-              placeholder="Tìm kiếm công việc..."
+              aria-label="Tìm công việc theo mã, tiêu đề, mô tả hoặc người thực hiện"
+              maxLength={200}
+              placeholder="Mã, tiêu đề, mô tả…"
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
               className="board-search-input"
@@ -368,6 +371,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
               <button
                 type="button"
                 onClick={() => setSearchKeyword('')}
+                aria-label="Xóa từ khóa"
                 className="search-clear-btn"
               >
                 ✕
@@ -375,6 +379,8 @@ function ProjectBoard({ projectId }: { projectId: string }) {
             )}
           </div>
 
+          <label>Nhãn <input className="form-input" value={label} maxLength={100}
+            onChange={e => setLabel(e.target.value)} placeholder="Lọc theo nhãn" /></label>
           {/* Bộ lọc Avatar người dùng SINH ĐỘNG từ project.members */}
           <div className="avatar-filters-cluster">
             {dynamicMemberList.map((m) => {
@@ -383,7 +389,11 @@ function ProjectBoard({ projectId }: { projectId: string }) {
                 <button
                   key={m.userId}
                   type="button"
-                  onClick={() => setSelectedAssigneeId(isSelected ? null : m.userId)}
+                  onClick={() => {
+                    setPage(1)
+                    if (quickFilter === 'my') setQuickFilter('all')
+                    setSelectedAssigneeId(isSelected ? null : m.userId)
+                  }}
                   className={`avatar-filter-pill ${m.colorClass} ${isSelected ? 'is-selected' : ''}`}
                   title={`${m.name} (${m.role}) - Nhấn để ${isSelected ? 'bỏ lọc' : 'lọc'}`}
                 >
@@ -397,7 +407,12 @@ function ProjectBoard({ projectId }: { projectId: string }) {
           <select
             className="filter-dropdown-select"
             value={quickFilter}
-            onChange={(e) => setQuickFilter(e.target.value as any)}
+            aria-label="Bộ lọc nhanh"
+            onChange={(e) => {
+              setPage(1)
+              if (e.target.value === 'my') setSelectedAssigneeId(null)
+              setQuickFilter(e.target.value as typeof quickFilter)
+            }}
           >
             <option value="all">Tất cả công việc</option>
             <option value="my">Chỉ việc của tôi</option>
@@ -434,11 +449,15 @@ function ProjectBoard({ projectId }: { projectId: string }) {
         </div>
       )}
 
-      {tasks.length >= 100 && (
-        <div className="system-notice-alert" role="status">
-          Chỉ tải tối đa 100 công việc đầu tiên. Danh sách và bộ lọc có thể chưa bao gồm toàn bộ dự án. Xem Tổng quan để có số liệu đầy đủ.
-        </div>
-      )}
+      {isTasksError && <div className="system-notice-alert error" role="alert">
+        {tasksError.message} <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: taskPageKey })}>Thử lại</button>
+      </div>}
+      <nav className="task-pagination" aria-label="Phân trang công việc">
+        <button className="btn btn-secondary" disabled={isTasksLoading || page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+        <span role="status">{isTasksLoading ? 'Đang tải công việc…' : taskPage?.totalCount
+          ? `Trang ${page}/${pages} · ${taskPage.totalCount} công việc` : 'Không tìm thấy công việc'}</span>
+        <button className="btn btn-secondary" disabled={isTasksLoading || page >= pages} onClick={() => setPage(page + 1)}>Trang sau</button>
+      </nav>
 
       {/* TAB 1: BẢNG KANBAN BOARD */}
       {activeTab === 'board' && (
@@ -453,7 +472,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
                 key={col.id}
                 status={col.id}
                 title={col.title}
-                tasks={filteredTasks.filter((task) => task.status === col.id)}
+                tasks={tasks.filter((task) => task.status === col.id)}
                 isViewer={isViewer}
                 isCollapsed={collapsed.includes(col.id)}
                 onToggleCollapse={() => toggleColumnCollapse(col.id)}
@@ -485,7 +504,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
                 </tr>
               </thead>
               <tbody>
-                {filteredTasks.map((t, idx) => (
+                {tasks.map((t, idx) => (
                   <tr key={t.id} style={{ borderBottom: '1px solid var(--border)', background: idx % 2 === 0 ? '#ffffff' : '#fafbfc' }}>
                     <td
                       style={{ padding: '10px 14px', fontWeight: 500, cursor: 'pointer' }}
@@ -532,7 +551,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
 
       {/* Modals */}
       <CreateTaskModal
-        isOpen={isCreateOpen}
+        isOpen={isCreateOpen && !isViewer}
         onClose={() => setIsCreateOpen(false)}
         projectId={project.id}
         members={project.members || []}

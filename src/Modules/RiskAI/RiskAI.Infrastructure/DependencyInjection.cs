@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddDbContextFactory<RiskAiDbContext>(options => options.UseNpgsql(connectionString,
             npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", RiskAiDbContext.Schema)));
         services.AddSingleton<TaskRiskStore>();
+        services.AddSingleton<IRiskAlertState>(sp => sp.GetRequiredService<TaskRiskStore>());
 
         services.AddOptions<AiServiceOptions>()
             .Bind(configuration.GetSection(AiServiceOptions.SectionName))
@@ -38,6 +39,9 @@ public static class DependencyInjection
 
         return services;
     }
+
+    public static IServiceCollection AddTaskRiskScanning(this IServiceCollection services, IConfiguration configuration) =>
+        services.AddRiskScanning<TaskRiskSnapshotSource, ApprovedRiskPredictor>(configuration);
 
     public static IServiceCollection AddRiskScanning<TTasks, TPredictor>(this IServiceCollection services,
         IConfiguration configuration)

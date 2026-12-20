@@ -1,7 +1,6 @@
 using EventBus;
 using Identity.Contracts;
 using Notifications.Application.Abstractions;
-using Notifications.Contracts;
 using Notifications.Domain.Entities;
 using Projects.Contracts;
 using TaskManagement.Contracts.Events;
@@ -11,8 +10,6 @@ namespace Notifications.Application.EventHandlers;
 public sealed class TaskAssignedNotificationHandler(
     INotificationRepository repository,
     IIdentityModuleApi identityApi,
-    INotificationRealtimePusher realtimePusher,
-    INotificationEmailSender emailSender,
     IProjectsModuleApi? projects = null)
     : IIntegrationEventHandler<TaskAssignedIntegrationEvent>
 {
@@ -38,36 +35,13 @@ public sealed class TaskAssignedNotificationHandler(
             @event.ProjectId,
             @event.OccurredAtUtc);
 
-        var inserted = await repository.TryAddIdempotentAsync(notification, ct);
-        if (!inserted)
-            return;
-
-        var dto = new NotificationDto(
-            notification.Id,
-            notification.Type,
-            notification.Title,
-            notification.Message,
-            notification.TaskId,
-            notification.ProjectId,
-            notification.IsRead,
-            notification.CreatedAt);
-
-        await realtimePusher.PushToUserAsync(recipientId, dto, ct);
-
-        await emailSender.SendTaskAssignedEmailAsync(
-            recipientId,
-            @event.TaskTitle,
-            actorName,
-            @event.ProjectId,
-            @event.TaskId,
-            ct);
+        await repository.TryAddIdempotentAsync(notification, ct);
     }
 }
 
 public sealed class TaskStatusChangedNotificationHandler(
     INotificationRepository repository,
     IIdentityModuleApi identityApi,
-    INotificationRealtimePusher realtimePusher,
     IProjectsModuleApi? projects = null)
     : IIntegrationEventHandler<TaskStatusChangedIntegrationEvent>
 {
@@ -102,21 +76,7 @@ public sealed class TaskStatusChangedNotificationHandler(
                 @event.ProjectId,
                 @event.OccurredAtUtc);
 
-            var inserted = await repository.TryAddIdempotentAsync(notification, ct);
-            if (!inserted)
-                continue;
-
-            var dto = new NotificationDto(
-                notification.Id,
-                notification.Type,
-                notification.Title,
-                notification.Message,
-                notification.TaskId,
-                notification.ProjectId,
-                notification.IsRead,
-                notification.CreatedAt);
-
-            await realtimePusher.PushToUserAsync(recipientId, dto, ct);
+            await repository.TryAddIdempotentAsync(notification, ct);
         }
     }
 }

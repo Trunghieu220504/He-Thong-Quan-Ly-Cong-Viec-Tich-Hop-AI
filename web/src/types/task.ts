@@ -4,7 +4,19 @@ export type TaskPriority = 'Low' | 'Medium' | 'High'
 
 export type TaskRiskLevel = 'low' | 'medium' | 'high'
 
-export interface TaskItem {
+export interface TaskChecklistItem {
+  title: string
+  done: boolean
+}
+
+export interface TaskPlanning {
+  estimatedHours?: number | null
+  progressPercent?: number
+  labels?: string[]
+  subtasks?: TaskChecklistItem[]
+}
+
+export interface TaskItem extends TaskPlanning {
   id: string
   projectId: string
   title: string
@@ -15,13 +27,11 @@ export interface TaskItem {
   assigneeName?: string
   dueDate?: string
   createdAt: string
-  estimatedHours?: number | null
-  progressPercent?: number
   version?: number
   updatedAt?: string
 }
 
-export interface CreateTaskRequest {
+export interface CreateTaskRequest extends TaskPlanning {
   title: string
   description?: string
   priority: TaskPriority

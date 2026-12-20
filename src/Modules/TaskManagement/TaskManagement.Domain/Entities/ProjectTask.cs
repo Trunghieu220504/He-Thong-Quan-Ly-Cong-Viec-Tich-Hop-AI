@@ -3,6 +3,8 @@ using TaskManagement.Domain.Enums;
 
 namespace TaskManagement.Domain.Entities;
 
+public sealed record TaskChecklistItem(string Title, bool Done);
+
 public sealed class ProjectTask : AggregateRoot<Guid>
 {
     public const int TitleMaxLength = 200;
@@ -10,6 +12,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
     public const int InitialVersion = 1;
 
     public Guid ProjectId { get; private set; }
+    public Guid? ParentTaskId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string? Description { get; private set; }
     public ProjectTaskStatus Status { get; private set; }
@@ -18,6 +21,8 @@ public sealed class ProjectTask : AggregateRoot<Guid>
     public DateTime? DueDate { get; private set; }
     public double? EstimatedHours { get; private set; }
     public int ProgressPercent { get; private set; }
+    public string ChecklistJson { get; private set; } = "[]";
+    public IReadOnlyList<TaskChecklistItem> Subtasks => System.Text.Json.JsonSerializer.Deserialize<TaskChecklistItem[]>(ChecklistJson)!;
     public string LabelsCsv { get; private set; } = string.Empty;
     public Guid CreatedBy { get; private set; }
     public DateTime CreatedAt { get; private set; }
@@ -45,7 +50,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
         Guid? assigneeId,
         DateTime? dueDate,
         Guid createdBy, double? estimatedHours = null, int progressPercent = 0,
-        IReadOnlyCollection<string>? labels = null)
+        IReadOnlyCollection<string>? labels = null, IReadOnlyList<TaskChecklistItem>? subtasks = null)
     {
         if (projectId == Guid.Empty)
             return Result<ProjectTask>.Failure("ProjectId không hợp lệ.");
@@ -79,11 +84,10 @@ public sealed class ProjectTask : AggregateRoot<Guid>
             AssigneeId = assigneeId,
             DueDate = NormalizeToUtc(dueDate),
             CreatedBy = createdBy,
-            CreatedAt = DateTime.UtcNow,
-            LabelsCsv = NormalizeLabels(labels)
+            CreatedAt = DateTime.UtcNow
         };
 
-        var updated = task.Update(title, description, priority, dueDate, estimatedHours, progressPercent);
+        var updated = task.Update(title, description, priority, dueDate, estimatedHours, progressPercent, labels, subtasks);
         if (updated.IsFailure) return Result<ProjectTask>.ValidationFailure(updated.Error!);
         task.UpdatedAt = null;
         task.Version = InitialVersion; // Update ở trên chỉ để dùng lại bước kiểm tra, tạo mới vẫn là phiên bản đầu.
@@ -100,7 +104,7 @@ public sealed class ProjectTask : AggregateRoot<Guid>
             : Result.Success();
 
     public Result Update(string title, string? description, TaskPriority priority, DateTime? dueDate,
-        double? estimatedHours, int progressPercent, IReadOnlyCollection<string>? labels = null)
+        double? estimatedHours, int progressPercent, IReadOnlyCollection<string>? labels = null, IReadOnlyList<TaskChecklistItem>? subtasks = null)
     {
         if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > TitleMaxLength)
             return Result.ValidationFailure("Tiêu đề không hợp lệ.");
@@ -110,13 +114,22 @@ public sealed class ProjectTask : AggregateRoot<Guid>
             return Result.ValidationFailure("Giờ ước tính phải từ 0 đến 1000.");
         if (progressPercent is < 0 or > 100)
             return Result.ValidationFailure("Tiến độ phải từ 0 đến 100.");
+        var normalizedLabels = labels is null ? null : NormalizeLabels(labels);
+        if (normalizedLabels?.Length > 2000 || labels?.Any(label => label?.Trim().Length > 100 || label?.Contains(',') == true) == true)
+            return Result.ValidationFailure("Mỗi nhãn tối đa 100 ký tự, không chứa dấu phẩy. Tổng độ dài tối đa 2000 ký tự.");
+        if (subtasks is not null)
+        {
+            if (subtasks.Count > 100 || subtasks.Any(item => item is null || string.IsNullOrWhiteSpace(item.Title) || item.Title.Trim().Length > TitleMaxLength))
+                return Result.ValidationFailure("Tối đa 100 công việc con, mỗi tiêu đề từ 1 đến 200 ký tự.");
+            ChecklistJson = System.Text.Json.JsonSerializer.Serialize(subtasks.Select(item => item with { Title = item.Title.Trim() }));
+        }
         Title = title.Trim();
         Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         Priority = priority;
         DueDate = NormalizeToUtc(dueDate);
         EstimatedHours = estimatedHours;
         ProgressPercent = Status == ProjectTaskStatus.Done ? 100 : progressPercent;
-        if (labels is not null) LabelsCsv = NormalizeLabels(labels);
+        if (normalizedLabels is not null) LabelsCsv = normalizedLabels;
         MarkModified();
         return Result.Success();
     }
@@ -150,6 +163,17 @@ public sealed class ProjectTask : AggregateRoot<Guid>
         MarkModified();
         return Result.Success();
     }
+
+    public void SetParent(Guid? parentTaskId)
+    {
+        if (ParentTaskId == parentTaskId)
+            return;
+
+        ParentTaskId = parentTaskId;
+        MarkModified();
+    }
+
+    public void RecordHierarchyChange() => MarkModified();
 
     /// <summary>Gán công việc cho một thành viên; <c>null</c> để bỏ gán.</summary>
     public Result Assign(Guid? assigneeId)

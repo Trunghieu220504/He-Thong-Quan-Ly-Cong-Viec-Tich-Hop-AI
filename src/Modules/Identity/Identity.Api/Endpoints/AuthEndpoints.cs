@@ -53,13 +53,13 @@ public static class AuthEndpoints
         {
             var result = await sender.Send(new RequestPasswordResetCommand(req.Email), ct);
             return result.IsSuccess ? Results.Ok(new { message = "Nếu email tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi." }) : ToProblem(result);
-        });
+        }).RequireRateLimiting(PasswordRecoveryRateLimiting.RequestPolicy);
 
         group.MapPost("/password/reset", async (PasswordResetConfirmRequest req, ISender sender, CancellationToken ct) =>
         {
             var result = await sender.Send(new ResetPasswordCommand(req.Email, req.Token, req.NewPassword), ct);
             return result.IsSuccess ? Results.NoContent() : ToProblem(result);
-        });
+        }).RequireRateLimiting(PasswordRecoveryRateLimiting.ConfirmPolicy);
 
         return app;
     }

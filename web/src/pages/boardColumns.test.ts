@@ -16,7 +16,7 @@ it('discards legacy columns while preserving collapse preferences for supported 
   const root = createRoot(host)
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
   client.setQueryData(['project', 'p'], { id: 'p', name: 'Dự án', members: [], myRole: 'Owner' })
-  client.setQueryData(['tasks', 'p'], [])
+  client.setQueryData(['tasks', 'p', 1, { search: '', label: '' }], { items: [], totalCount: 0, page: 1, pageSize: 20 })
   try {
     await act(async () => root.render(createElement(QueryClientProvider, { client },
       createElement(MemoryRouter, { initialEntries: ['/projects/p'], future: { v7_startTransition: true, v7_relativeSplatPath: true } },

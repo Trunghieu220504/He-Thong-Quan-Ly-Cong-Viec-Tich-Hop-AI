@@ -15,6 +15,9 @@ import {
   RobotIcon,
 } from './AppIcons.tsx'
 
+import { readTaskPlanning, TaskPlanningFields } from './TaskPlanningFields.tsx'
+import type { TaskPlanning } from '../types/task.ts'
+
 interface Props {
   isOpen: boolean
   task: TaskItem | null
@@ -64,9 +67,10 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
     enabled: isOpen && !!task && canManage,
   })
   const updateMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (planning: TaskPlanning) => {
       if (!task) return
       await updateTask(task.id, {
+        ...planning,
         version: task.version,
         title: title.trim(),
         description: description.trim() || undefined,
@@ -122,7 +126,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
   const memberships = sprints.data?.filter((sprint) => sprint.tasks.some((item) => item.taskId === task.id)) ?? []
 
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (busy || isViewer || hasConflict) return
     if (!title.trim()) {
@@ -130,7 +134,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
       return
     }
     setErrorMsg(null)
-    updateMutation.mutate()
+    updateMutation.mutate(readTaskPlanning(e.currentTarget))
   }
 
   const renderRiskSection = () => {
@@ -326,6 +330,8 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
                 />
               </div>
             </div>
+
+            <TaskPlanningFields task={task} disabled={isViewer || busy} done={status === 'Done' || task.status === 'Done'} />
 
             {/* Phần đánh giá Rủi ro AI (PMS-158) */}
             {canManage && (

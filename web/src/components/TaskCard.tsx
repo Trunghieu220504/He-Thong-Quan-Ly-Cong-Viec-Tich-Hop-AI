@@ -132,6 +132,12 @@ export function TaskCard({ task, isViewer = false, onEdit, onChangeStatus }: Pro
         </div>
       </div>
 
+      <div className="task-plan-summary">
+        {task.estimatedHours != null && <span>{task.estimatedHours} giờ</span>}
+        {task.progressPercent != null && <span>{task.progressPercent}% hoàn thành</span>}
+        {!!task.subtasks?.length && <span>{task.subtasks.filter(child => child.done).length}/{task.subtasks.length} việc con</span>}
+        {task.labels?.map(label => <span key={label}>#{label}</span>)}
+      </div>
       {/* Hàng metadata: Key, Points, Status Dropdown, Priority, Avatar */}
       <div className="task-issue-meta-row">
         <div className="task-meta-left-group">

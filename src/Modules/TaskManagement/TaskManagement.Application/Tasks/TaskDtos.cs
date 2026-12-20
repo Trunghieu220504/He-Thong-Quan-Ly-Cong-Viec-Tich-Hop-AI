@@ -1,3 +1,5 @@
+using TaskManagement.Domain.Entities;
+
 namespace TaskManagement.Application.Tasks;
 
 public sealed record TaskDto(
@@ -12,6 +14,7 @@ public sealed record TaskDto(
     DateTime? DueDate,
     DateTime CreatedAt,
     DateTime? UpdatedAt, double? EstimatedHours, int ProgressPercent, int Version,
-    IReadOnlyList<string>? Labels = null);
+    IReadOnlyList<string>? Labels = null, IReadOnlyList<TaskChecklistItem>? Subtasks = null,
+    Guid? ParentTaskId = null);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);

@@ -26,4 +26,9 @@ internal sealed class ProjectsModuleApi(ProjectsDbContext db) : IProjectsModuleA
 
     public Task<bool> IsProjectActiveAsync(Guid projectId, CancellationToken ct = default) =>
         db.Projects.AsNoTracking().AnyAsync(p => p.Id == projectId && p.ArchivedAt == null, ct);
+
+    public async Task<IReadOnlyList<Guid>> GetProjectManagerIdsAsync(Guid projectId, CancellationToken ct = default) =>
+        await db.ProjectMembers.AsNoTracking()
+            .Where(m => m.ProjectId == projectId && (m.Role == ProjectRole.Owner || m.Role == ProjectRole.Admin))
+            .Select(m => m.UserId).ToListAsync(ct);
 }

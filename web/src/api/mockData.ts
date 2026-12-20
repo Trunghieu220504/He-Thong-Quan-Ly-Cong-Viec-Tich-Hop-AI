@@ -1,8 +1,9 @@
+import type { TaskFilters } from './tasks.ts'
 import { ApiError } from './client.ts'
 import type { AuthTokens, UserSummary } from '../types/auth.ts'
 import type { NotificationItem, NotificationsResponse } from '../types/notification.ts'
 import type { ProjectDetail, ProjectsListResponse } from '../types/project.ts'
-import type { TaskItem, TaskRiskResponse } from '../types/task.ts'
+import type { CreateTaskRequest, TaskItem, TaskRiskResponse } from '../types/task.ts'
 import type { ProjectDashboard } from '../types/dashboard.ts'
 
 const STORAGE_KEY = 'pmai_mock_db_v4'
@@ -359,14 +360,21 @@ export const mockService = {
     return { id: newId }
   },
 
-  getTasks(projectId: string, page = 1, pageSize = 100, status?: TaskItem['status']): TaskItem[] {
-    const db = loadDB()
-    let list = db.tasks.filter((t) => t.projectId === projectId)
-    if (status) {
-      list = list.filter((t) => t.status === status)
-    }
+  getTaskPage(projectId: string, page: number, pageSize: number, filters: TaskFilters) {
+    const search = filters.search?.trim().toLowerCase()
+    const list = loadDB().tasks.filter(t =>
+      t.projectId === projectId && (!filters.status || t.status === filters.status) &&
+      (!filters.priority || t.priority === filters.priority) &&
+      (!filters.assigneeId || t.assigneeId === filters.assigneeId) &&
+      (!filters.label || t.labels?.includes(filters.label.trim().toLowerCase())) &&
+      (!search || [t.id, t.title, t.description, t.assigneeName].some(value => value?.toLowerCase().includes(search))))
     const start = (page - 1) * pageSize
-    return list.slice(start, start + pageSize).map((task) => ({ ...task, version: task.version ?? 1 }))
+    const items = list.slice(start, start + pageSize).map(t => ({ ...t, version: t.version ?? 1 }))
+    return { items, page, pageSize, totalCount: list.length }
+  },
+
+  getTaskById(id: string) {
+    return loadDB().tasks.find(t => t.id === id)
   },
 
   updateTask(taskId: string, data: Partial<TaskItem>): TaskItem {
@@ -385,6 +393,11 @@ export const mockService = {
     if (data.status !== undefined) task.status = data.status
     if (data.dueDate !== undefined) task.dueDate = data.dueDate
 
+    if (data.estimatedHours !== undefined) task.estimatedHours = data.estimatedHours
+    if (data.progressPercent !== undefined) task.progressPercent = data.progressPercent
+    if (task.status === 'Done') task.progressPercent = 100
+    if (data.labels !== undefined) task.labels = data.labels
+    if (data.subtasks !== undefined) task.subtasks = data.subtasks
     if ('assigneeId' in data) {
       task.assigneeId = data.assigneeId
       const project = db.projects.find((p) => p.id === task.projectId)
@@ -397,7 +410,7 @@ export const mockService = {
     return task
   },
 
-  createTask(projectId: string, data: { title: string; description?: string; priority: TaskItem['priority']; assigneeId?: string; dueDate?: string }): TaskItem {
+  createTask(projectId: string, data: CreateTaskRequest): TaskItem {
     const db = loadDB()
     const project = db.projects.find((p) => p.id === projectId)
     let assigneeName: string | undefined
@@ -410,6 +423,8 @@ export const mockService = {
       version: 1,
       id: `task-${Date.now()}`,
       projectId,
+      ...data,
+      progressPercent: data.progressPercent ?? 0,
       title: data.title,
       description: data.description,
       priority: data.priority,

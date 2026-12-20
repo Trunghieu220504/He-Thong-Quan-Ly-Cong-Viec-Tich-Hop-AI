@@ -9,43 +9,31 @@ interface PagedTasksResponse {
   totalCount: number
 }
 
-/**
- * PMS-157: [W0] getTasks đọc dạng phân trang, mặc định pageSize=100
- */
-export async function getTasks(
-  projectId: string,
-  page = 1,
-  pageSize = 100,
-  status?: TaskStatus,
-): Promise<TaskItem[]> {
-  if (IS_MOCK) {
-    return mockService.getTasks(projectId, page, pageSize, status)
-  }
+export interface TaskFilters {
+  search?: string
+  status?: TaskStatus
+  label?: string
+  assigneeId?: string
+  priority?: TaskItem['priority']
+}
 
-  const queryParams = new URLSearchParams()
-  queryParams.set('page', String(page))
-  queryParams.set('pageSize', String(pageSize))
-  if (status) {
-    queryParams.set('status', status)
+export async function getTaskPage(projectId: string, page: number, pageSize: number, filters: TaskFilters = {}): Promise<PagedTasksResponse> {
+  if (IS_MOCK) return mockService.getTaskPage(projectId, page, pageSize, filters)
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value)
   }
+  const response = await apiClient<PagedTasksResponse | TaskItem[]>(`/api/projects/${projectId}/tasks?${params}`)
+  return Array.isArray(response) ? { items: response, page, pageSize, totalCount: response.length } : response
+}
 
-  const response = await apiClient<PagedTasksResponse | TaskItem[]>(
-    `/api/projects/${projectId}/tasks?${queryParams.toString()}`,
-  )
-
-  // Bóc tách linh hoạt: nếu backend trả PagedResult { items: [...] } thì lấy items, nếu trả mảng thì lấy trực tiếp
-  if (response && 'items' in response && Array.isArray(response.items)) {
-    return response.items
-  }
-  if (Array.isArray(response)) {
-    return response
-  }
-  return []
+export async function getTasks(projectId: string, page = 1, pageSize = 100, status?: TaskStatus) {
+  return (await getTaskPage(projectId, page, pageSize, { status })).items
 }
 
 export async function getTaskById(taskId: string): Promise<TaskItem> {
   if (IS_MOCK) {
-    const task = mockService.getTasks('').find((t) => t.id === taskId)
+    const task = mockService.getTaskById(taskId)
     if (task) return task
   }
 
@@ -70,6 +58,7 @@ export async function deleteTask(taskId: string): Promise<void> {
 
 export async function updateTaskStatus(taskId: string, status: TaskStatus, version?: number) {
   if (IS_MOCK) return mockService.updateTask(taskId, { status, version })
+  requireTaskVersion(version)
 
   return apiClient<TaskItem>(`/api/tasks/${taskId}/status`, {
     method: 'PATCH',
@@ -79,6 +68,7 @@ export async function updateTaskStatus(taskId: string, status: TaskStatus, versi
 
 export async function updateTaskAssignee(taskId: string, assigneeId?: string, version?: number) {
   if (IS_MOCK) return mockService.updateTask(taskId, { assigneeId, version })
+  requireTaskVersion(version)
 
   return apiClient<TaskItem>(`/api/tasks/${taskId}/assignee`, {
     method: 'PATCH',
@@ -95,6 +85,7 @@ export async function updateTask(taskId: string, data: Partial<TaskItem>): Promi
     return
   }
 
+  const version = requireTaskVersion(data.version)
   // PUT replaces all details; preserve fields that the modal does not edit.
   const current = await getTaskById(taskId)
   const progressPercent = data.progressPercent ?? current.progressPercent
@@ -110,7 +101,9 @@ export async function updateTask(taskId: string, data: Partial<TaskItem>): Promi
       dueDate: 'dueDate' in data ? data.dueDate ?? null : current.dueDate ?? null,
       estimatedHours: data.estimatedHours === undefined ? current.estimatedHours ?? null : data.estimatedHours,
       progressPercent,
-      version: data.version ?? current.version,
+      labels: data.labels,
+      subtasks: data.subtasks,
+      version,
     }),
   })
 
@@ -123,4 +116,11 @@ export async function updateTask(taskId: string, data: Partial<TaskItem>): Promi
   if ('assigneeId' in data && (data.assigneeId ?? null) !== (current.assigneeId ?? null)) {
     await updateTaskAssignee(taskId, data.assigneeId, saved?.version)
   }
+}
+
+function requireTaskVersion(version: number | undefined): number {
+  if (version === undefined || !Number.isInteger(version) || version < 1) {
+    throw new Error('Không thể lưu: hãy mở lại công việc để tải phiên bản hiện tại.')
+  }
+  return version
 }

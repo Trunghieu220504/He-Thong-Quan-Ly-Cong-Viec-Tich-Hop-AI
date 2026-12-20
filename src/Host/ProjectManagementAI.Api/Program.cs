@@ -63,8 +63,10 @@ builder.Services.AddSprintsInfrastructure(builder.Configuration);
 
 // ---- RiskAI: HttpClient gọi ai-service (AiService:BaseUrl, mặc định http://localhost:8000) ----
 builder.Services.AddRiskAIInfrastructure(builder.Configuration);
+builder.Services.AddTaskRiskScanning(builder.Configuration);
 
 builder.Services.AddNotificationsInfrastructure(builder.Configuration);
+builder.Services.AddNotificationDelivery(builder.Configuration);
 
 // ---- Authentication: JWT Bearer (khớp JwtTokenGenerator) ----
 var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
@@ -105,6 +107,7 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddPasswordRecoveryRateLimiting();
 
 // ---- JSON: enum nhận/trả dạng chuỗi ("Todo", không phải 0) để khớp contract với web ----
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -135,6 +138,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 if (corsOrigins.Length > 0) app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
