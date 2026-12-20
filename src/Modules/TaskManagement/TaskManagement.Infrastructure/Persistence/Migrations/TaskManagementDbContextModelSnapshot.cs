@@ -97,6 +97,12 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("ChecklistJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]");
+
                     b.Property<string>("LabelsCsv")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

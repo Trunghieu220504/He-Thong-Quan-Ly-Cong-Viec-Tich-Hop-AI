@@ -34,12 +34,22 @@ public sealed class GetProjectTasksQueryHandler(
         if (request.Priority is not null && TaskParsing.TryParsePriority(request.Priority, out var parsedPriority))
             priority = parsedPriority;
 
+        IReadOnlyDictionary<Guid, UserSummary>? assignees = null;
+        Guid[]? searchAssignees = null;
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var assigned = await tasks.GetAssignedUserIdsAsync(request.ProjectId, cancellationToken);
+            assignees = await identity.GetUserSummariesAsync(assigned, cancellationToken);
+            searchAssignees = assignees.Where(pair => pair.Value.DisplayName?.Contains(
+                request.Search.Trim(), StringComparison.OrdinalIgnoreCase) == true).Select(pair => pair.Key).ToArray();
+        }
+
         var (items, total) = await tasks.GetPageByProjectAsync(
             request.ProjectId, status, priority, request.AssigneeId, request.Search,
-            request.DueFrom, request.DueTo, request.Label, request.Page, request.PageSize, cancellationToken);
+            request.DueFrom, request.DueTo, request.Label, request.Page, request.PageSize, cancellationToken, searchAssignees);
 
         var assigneeIds = items.Select(task => task.AssigneeId).OfType<Guid>().Distinct().ToArray();
-        var assignees = assigneeIds.Length == 0
+        assignees ??= assigneeIds.Length == 0
             ? null
             : await identity.GetUserSummariesAsync(assigneeIds, cancellationToken);
 

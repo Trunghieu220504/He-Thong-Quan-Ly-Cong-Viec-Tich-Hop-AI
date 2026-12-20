@@ -83,3 +83,23 @@ it('keeps the editor open on 409 and requires reopening the refreshed task befor
   expect(onClose).not.toHaveBeenCalled()
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tasks', task.projectId] })
 })
+
+it('saves zero hours, fractional progress disallowed by the field, labels and a completed child', async () => {
+  await render(false)
+  const add = Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Thêm việc con')!
+  await act(async () => add.click())
+  const form = host.querySelector('form')!
+  const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement
+  input('hours').value = '0'
+  input('progress').value = '12.5'
+  expect(input('progress').validity.stepMismatch).toBe(true)
+  input('progress').value = '40'
+  input('labels').value = ' QA, qa, web '
+  input('childTitle-0').value = 'Kiểm tra giao diện'
+  input('childDone-0').checked = true
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(updateTask).toHaveBeenCalledWith(task.id, expect.objectContaining({
+    estimatedHours: 0, progressPercent: 40, labels: ['qa', 'web'],
+    subtasks: [{ title: 'Kiểm tra giao diện', done: true }],
+  }))
+})

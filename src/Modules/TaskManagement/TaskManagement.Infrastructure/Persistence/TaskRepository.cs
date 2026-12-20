@@ -10,10 +10,14 @@ internal sealed class TaskRepository(TaskManagementDbContext db) : ITaskReposito
     public Task<ProjectTask?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         db.Tasks.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
+    public Task<Guid[]> GetAssignedUserIdsAsync(Guid projectId, CancellationToken cancellationToken) =>
+        db.Tasks.Where(t => t.ProjectId == projectId && t.AssigneeId.HasValue)
+            .Select(t => t.AssigneeId!.Value).Distinct().ToArrayAsync(cancellationToken);
+
     public async Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(
         Guid projectId, ProjectTaskStatus? status, TaskPriority? priority, Guid? assigneeId,
         string? search, DateTime? dueFrom, DateTime? dueTo, string? label,
-        int page, int pageSize, CancellationToken cancellationToken = default)
+        int page, int pageSize, CancellationToken cancellationToken = default, Guid[]? searchAssignees = null)
     {
         var query = db.Tasks.AsNoTracking().Where(t => t.ProjectId == projectId);
         if (status is { } s)
@@ -24,8 +28,10 @@ internal sealed class TaskRepository(TaskManagementDbContext db) : ITaskReposito
             query = query.Where(t => t.AssigneeId == id);
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
-            query = query.Where(t => t.Title.Contains(term) || (t.Description != null && t.Description.Contains(term)));
+            var term = search.Trim().ToLowerInvariant();
+            var matchedIds = searchAssignees ?? [];
+            query = query.Where(t => (t.AssigneeId.HasValue && matchedIds.Contains(t.AssigneeId.Value)) ||
+                t.Id.ToString().Contains(term) || t.Title.ToLower().Contains(term) || (t.Description != null && t.Description.ToLower().Contains(term)));
         }
         if (dueFrom is { } from)
             query = query.Where(t => t.DueDate >= from);

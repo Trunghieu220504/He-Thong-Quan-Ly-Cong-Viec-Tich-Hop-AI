@@ -18,7 +18,7 @@ public sealed class UpdateTaskCommandHandler(ITaskRepository tasks, ITaskManagem
         if (!TaskParsing.TryParsePriority(request.Priority, out var priority))
             return Result<TaskDto>.ValidationFailure("Mức ưu tiên không hợp lệ.");
         var updated = task.Update(request.Title, request.Description, priority, request.DueDate,
-            request.EstimatedHours, request.ProgressPercent, request.Labels);
+            request.EstimatedHours, request.ProgressPercent, request.Labels, request.Subtasks);
         if (updated.IsFailure) return Result<TaskDto>.ValidationFailure(updated.Error!);
         var saved = await TaskConcurrency.SaveAsync(unitOfWork, ct);
         if (saved.IsFailure) return ProjectAccess.ToFailure<TaskDto>(saved);

@@ -94,16 +94,20 @@ internal sealed class FakeTaskRepository : ITaskRepository
     public Task<ProjectTask?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Tasks.SingleOrDefault(t => t.Id == id && !t.IsDeleted)); // như query filter xóa mềm của EF
     public void Add(ProjectTask task) => Tasks.Add(task);
+    public Task<Guid[]> GetAssignedUserIdsAsync(Guid projectId, CancellationToken cancellationToken) =>
+        Task.FromResult(Tasks.Where(t => t.ProjectId == projectId && !t.IsDeleted).Select(t => t.AssigneeId).OfType<Guid>().Distinct().ToArray());
     public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(
         Guid projectId, ProjectTaskStatus? status, TaskPriority? priority, Guid? assigneeId,
         string? search, DateTime? dueFrom, DateTime? dueTo, string? label, int page, int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Guid[]? searchAssignees = null)
     {
         var matching = Tasks.Where(task => task.ProjectId == projectId && !task.IsDeleted
             && (status is null || task.Status == status)
             && (priority is null || task.Priority == priority)
             && (assigneeId is null || task.AssigneeId == assigneeId)
             && (string.IsNullOrWhiteSpace(search) || task.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || (task.AssigneeId.HasValue && searchAssignees?.Contains(task.AssigneeId.Value) == true)
+                || task.Id.ToString().Contains(search, StringComparison.OrdinalIgnoreCase)
                 || task.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
             && (dueFrom is null || task.DueDate >= dueFrom)
             && (dueTo is null || task.DueDate <= dueTo)
