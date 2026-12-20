@@ -7,9 +7,19 @@ using RiskAI.Domain;
 
 namespace RiskAI.Infrastructure.Persistence;
 
-public sealed class TaskRiskStore(IDbContextFactory<RiskAiDbContext> contexts, TimeProvider clock) : IRiskAssessmentWriter
+public sealed class TaskRiskStore(IDbContextFactory<RiskAiDbContext> contexts, TimeProvider clock)
+    : IRiskAssessmentWriter, IRiskAlertState
 {
     private const int MaxAttempts = 3;
+
+    public async Task<bool> IsCurrentHighAlertAsync(
+        Guid projectId, Guid taskId, int taskVersion, DateTimeOffset alertedAtUtc, CancellationToken ct = default)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        return await db.TaskRiskStates.AsNoTracking().AnyAsync(state =>
+            state.TaskId == taskId && state.ProjectId == projectId && state.Level == RiskLevel.High
+            && state.TaskVersion == taskVersion && state.LastAlertAtUtc == alertedAtUtc, ct);
+    }
 
     public async Task<RiskAssessmentChange> SaveAsync(RiskAssessment assessment, TimeSpan alertCooldown,
         CancellationToken cancellationToken = default)

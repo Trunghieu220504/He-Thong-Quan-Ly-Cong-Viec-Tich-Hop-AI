@@ -21,6 +21,10 @@ public sealed class NotificationRepository(
             return false;
 
         dbContext.Notifications.Add(notification);
+        var now = DateTime.UtcNow;
+        var realtime = NotificationDelivery.Create(notification, NotificationChannel.SignalR, now);
+        var email = NotificationDelivery.Create(notification, NotificationChannel.Email, now);
+        dbContext.Deliveries.AddRange(realtime, email);
 
         try
         {
@@ -38,6 +42,8 @@ public sealed class NotificationRepository(
                 "Duplicate notification ignored for EventId {EventId} and UserId {UserId}",
                 notification.EventId,
                 notification.UserId);
+            dbContext.Entry(realtime).State = EntityState.Detached;
+            dbContext.Entry(email).State = EntityState.Detached;
             dbContext.Entry(notification).State = EntityState.Detached;
             return false;
         }

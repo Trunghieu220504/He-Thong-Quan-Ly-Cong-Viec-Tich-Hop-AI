@@ -5,6 +5,7 @@ public static class NotificationTypes
     public const string TaskAssigned = "TaskAssigned";
     public const string TaskStatusChanged = "TaskStatusChanged";
     public const string TaskDueSoon = "TaskDueSoon";
+    public const string TaskHighRisk = "TaskHighRisk";
 }
 
 public sealed class Notification
@@ -19,6 +20,8 @@ public sealed class Notification
     public Guid ProjectId { get; private set; }
     public bool IsRead { get; private set; }
     public DateTime CreatedAt { get; private set; }
+    public int? RiskTaskVersion { get; private set; }
+    public DateTimeOffset? RiskAlertedAtUtc { get; private set; }
 
     private Notification() { }
 
@@ -30,7 +33,9 @@ public sealed class Notification
         string message,
         Guid taskId,
         Guid projectId,
-        DateTime createdAtUtc)
+        DateTime createdAtUtc,
+        int? riskTaskVersion = null,
+        DateTimeOffset? riskAlertedAtUtc = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -47,7 +52,9 @@ public sealed class Notification
             TaskId = taskId,
             ProjectId = projectId,
             IsRead = false,
-            CreatedAt = createdAtUtc
+            CreatedAt = createdAtUtc,
+            RiskTaskVersion = riskTaskVersion,
+            RiskAlertedAtUtc = riskAlertedAtUtc
         };
     }
 

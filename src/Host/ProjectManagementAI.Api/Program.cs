@@ -65,6 +65,7 @@ builder.Services.AddSprintsInfrastructure(builder.Configuration);
 builder.Services.AddRiskAIInfrastructure(builder.Configuration);
 
 builder.Services.AddNotificationsInfrastructure(builder.Configuration);
+builder.Services.AddNotificationDelivery(builder.Configuration);
 
 // ---- Authentication: JWT Bearer (khớp JwtTokenGenerator) ----
 var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();

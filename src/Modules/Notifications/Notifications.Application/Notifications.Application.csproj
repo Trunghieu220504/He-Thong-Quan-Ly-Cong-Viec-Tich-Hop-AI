@@ -7,6 +7,7 @@
     <ProjectReference Include="..\Notifications.Contracts\Notifications.Contracts.csproj" />
     <ProjectReference Include="..\..\Identity\Identity.Contracts\Identity.Contracts.csproj" />
     <ProjectReference Include="..\..\Projects\Projects.Contracts\Projects.Contracts.csproj" />
+    <ProjectReference Include="..\..\RiskAI\RiskAI.Contracts\RiskAI.Contracts.csproj" />
     <ProjectReference Include="..\..\TaskManagement\TaskManagement.Contracts\TaskManagement.Contracts.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\SharedKernel\SharedKernel.csproj" />
   </ItemGroup>

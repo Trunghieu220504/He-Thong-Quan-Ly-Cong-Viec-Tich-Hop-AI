@@ -8,6 +8,8 @@ using Infrastructure.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Notifications.Contracts;
+using Notifications.Infrastructure.Delivery;
+using Notifications.Infrastructure.Persistence;
 using TaskManagement.Contracts;
 using TaskManagement.Contracts.Events;
 using TaskManagement.Infrastructure.Outbox;
@@ -68,6 +70,10 @@ public sealed class NotificationsWorkflowTests
 
         var outbox = api.Services.GetRequiredService<OutboxProcessor>();
         Assert.Equal(1, await outbox.ProcessPendingAsync(timeout.Token));
+        var delivery = api.Services.GetRequiredService<NotificationDeliveryWorker>();
+        var notifications = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+        Assert.Equal(2, await notifications.Deliveries.CountAsync(timeout.Token));
+        await delivery.ProcessPendingAsync(timeout.Token);
         using var push = JsonDocument.Parse((await ReceiveAsync(socket, timeout.Token)).TrimEnd('\u001e'));
         Assert.Equal("notificationReceived", push.RootElement.GetProperty("target").GetString());
         var notification = push.RootElement.GetProperty("arguments")[0].Deserialize<NotificationDto>(JsonSerializerOptions.Web)!;
@@ -82,6 +88,8 @@ public sealed class NotificationsWorkflowTests
         var @event = JsonSerializer.Deserialize<TaskDueSoonIntegrationEvent>(payload, OutboxMessage.JsonOptions)!;
         var bus = scope.ServiceProvider.GetRequiredService<IStrictIntegrationEventBus>();
         await bus.PublishAsync(@event, timeout.Token);
+        Assert.Equal(2, await notifications.Deliveries.CountAsync(timeout.Token));
+        await delivery.ProcessPendingAsync(timeout.Token);
         await AssertMailHogReceivedOneAsync(api.MailHogUrl, email);
 
         var list = (await assignee.GetFromJsonAsync<NotificationPage>("/api/notifications"))!;
