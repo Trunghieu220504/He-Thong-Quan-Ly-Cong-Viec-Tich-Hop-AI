@@ -165,7 +165,7 @@ public sealed class OutboxProcessorTests
             o.RetryDelay = TimeSpan.Zero;
         }, useSystemClock: true);
         await h.SeedAsync(NewAssigned(), DateTime.UtcNow.AddMinutes(-1));
-        var service = h.Provider.GetServices<IHostedService>().Single();
+        var service = h.Provider.GetServices<IHostedService>().OfType<OutboxProcessor>().Single();
 
         await service.StartAsync(CancellationToken.None);
         try
@@ -190,7 +190,7 @@ public sealed class OutboxProcessorTests
             o.RetryDelay = TimeSpan.Zero;
         }, useSystemClock: true);
         await h.SeedAsync(NewAssigned(), DateTime.UtcNow.AddMinutes(-1));
-        var service = h.Provider.GetServices<IHostedService>().Single();
+        var service = h.Provider.GetServices<IHostedService>().OfType<OutboxProcessor>().Single();
 
         await service.StartAsync(CancellationToken.None);
         await Task.Delay(200);

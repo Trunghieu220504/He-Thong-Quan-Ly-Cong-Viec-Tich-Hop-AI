@@ -1,3 +1,5 @@
+using TaskManagement.Application.Tasks.Attachments;
+using TaskManagement.Infrastructure.Attachments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +35,11 @@ public static class DependencyInjection
         // Cần IStrictIntegrationEventBus (AddInProcessEventBus ở Host) để gửi tức thì sau khi lưu.
         services.AddScoped<IIntegrationEventOutbox, EfIntegrationEventOutbox>();
         AddOutboxProcessor(services, configuration);
+        services.Configure<TaskAttachmentStorageOptions>(configuration.GetSection("TaskAttachments"));
+        services.AddSingleton<ITaskAttachmentStorage, S3TaskAttachmentStorage>();
+        services.AddScoped<ITaskAttachmentRepository, TaskAttachmentRepository>();
+        services.AddScoped<TaskAttachmentService>();
+        services.AddHostedService<TaskAttachmentCleanup>();
         return services;
     }
 

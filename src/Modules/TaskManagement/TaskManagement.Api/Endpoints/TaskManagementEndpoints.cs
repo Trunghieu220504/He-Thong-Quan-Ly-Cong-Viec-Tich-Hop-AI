@@ -151,6 +151,7 @@ public static partial class TaskManagementEndpoints
             var result = await sender.Send(new GetTaskAuditQuery(taskId, userId, page, pageSize), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
+        MapTaskAttachments(group);
         return app;
     }
 
