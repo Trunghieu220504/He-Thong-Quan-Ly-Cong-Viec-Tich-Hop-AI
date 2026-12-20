@@ -2,6 +2,7 @@ using Identity.Contracts;
 using Projects.Contracts;
 using SharedKernel;
 using TaskManagement.Application.Abstractions;
+using TaskManagement.Application.Tasks.Collaboration;
 using TaskManagement.Domain.Entities;
 
 namespace TaskManagement.Application.Tasks.Labels;
@@ -64,7 +65,7 @@ public sealed class ProjectLabelService(
         }
         else
         {
-            var rewrite = await RewriteTasksAsync(label, normalized, ct);
+            var rewrite = await RewriteTasksAsync(label, normalized, actor, ct);
             if (rewrite.IsFailure)
                 return ProjectAccess.ToFailure<ProjectLabelDto>(rewrite);
             label.Rename(normalized);
@@ -85,7 +86,7 @@ public sealed class ProjectLabelService(
         if (label is null)
             return Result.NotFound("Không tìm thấy nhãn trong dự án.");
 
-        var rewrite = await RewriteTasksAsync(label, null, ct);
+        var rewrite = await RewriteTasksAsync(label, null, actor, ct);
         if (rewrite.IsFailure)
             return rewrite;
         labels.Remove(label);
@@ -111,11 +112,13 @@ public sealed class ProjectLabelService(
 
         if (task.Labels.Contains(label.Name, StringComparer.Ordinal) != assigned)
         {
-            var next = assigned ? task.Labels.Append(label.Name) : task.Labels.Where(name => name != label.Name);
+            var previousLabels = task.Labels;
+            var next = assigned ? previousLabels.Append(label.Name) : previousLabels.Where(name => name != label.Name);
             var changed = task.ReplaceLabels(next);
             if (changed.IsFailure)
                 return ProjectAccess.ToFailure<TaskDto>(changed);
             label.RecordUse();
+            unitOfWork.AddAuditEntry(TaskAuditChanges.LabelsChanged(task, actor, previousLabels));
             var saved = await TaskConcurrency.SaveAsync(unitOfWork, ct);
             if (saved.IsFailure)
                 return ProjectAccess.ToFailure<TaskDto>(saved);
@@ -125,14 +128,16 @@ public sealed class ProjectLabelService(
         return Result<TaskDto>.Success(TaskDtoMapper.ToDto(task, assigneeName));
     }
 
-    private async Task<Result> RewriteTasksAsync(ProjectLabel label, string? replacement, CancellationToken ct)
+    private async Task<Result> RewriteTasksAsync(ProjectLabel label, string? replacement, Guid actor, CancellationToken ct)
     {
         foreach (var task in await labels.FindTasksAsync(label.ProjectId, label.Name, ct))
         {
-            var next = task.Labels.Where(name => name != label.Name);
+            var previousLabels = task.Labels;
+            var next = previousLabels.Where(name => name != label.Name);
             var changed = task.ReplaceLabels(replacement is null ? next : next.Append(replacement));
             if (changed.IsFailure)
                 return changed;
+            unitOfWork.AddAuditEntry(TaskAuditChanges.LabelsChanged(task, actor, previousLabels));
         }
 
         return Result.Success();
