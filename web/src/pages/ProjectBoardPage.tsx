@@ -190,7 +190,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
     },
   })
 
-  const isViewer = project?.myRole === 'Viewer'
+  const isViewer = project?.myRole === 'Viewer' || !!project?.archivedAt
 
   function toggleColumnCollapse(id: TaskStatus) {
     const next = collapsed.includes(id) ? collapsed.filter((status) => status !== id) : [...collapsed, id]
@@ -334,6 +334,9 @@ function ProjectBoard({ projectId }: { projectId: string }) {
         <div className="view-mode-tabs-bar">
           <Link to={`/projects/${project.id}/dashboard`} className="view-mode-tab-item">
             Tổng quan
+          </Link>
+          <Link to={`/projects/${project.id}/settings`} className="view-mode-tab-item">
+            Dự án và mốc thời gian
           </Link>
           <button
             type="button"
@@ -563,12 +566,13 @@ function ProjectBoard({ projectId }: { projectId: string }) {
         projectId={project.id}
         members={project.members || []}
         myRole={project.myRole}
+        isArchived={!!project.archivedAt}
       />
 
       {/* PMS-158: Modal chi tiết & sửa task + mức rủi ro AI */}
       <TaskDetailModal
         key={editingTask?.id}
-        canManage={project.myRole === 'Owner' || project.myRole === 'Admin'}
+        canManage={!project.archivedAt && (project.myRole === 'Owner' || project.myRole === 'Admin')}
         isOpen={isDetailOpen}
         task={editingTask}
         members={project.members || []}

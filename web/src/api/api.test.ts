@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient, type ApiError } from './client.ts'
 import { login } from './auth.ts'
-import { getProjects } from './projects.ts'
+import { addProjectMember, archiveProject, getProjects, saveProjectMilestone, updateProjectMemberRole } from './projects.ts'
 import { createTask, deleteTask, getTasks, updateTask, updateTaskStatus } from './tasks.ts'
 import { getTaskRisk } from './risk.ts'
 import { useAuthStore } from '../stores/authStore.ts'
@@ -82,9 +82,29 @@ describe('API modules', () => {
       .mockResolvedValueOnce(jsonResponse({ items: [{ id: 'task-1', title: 'Test', status: 'Todo', priority: 'Low' }], page: 1, pageSize: 100, totalCount: 1 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(getProjects(2, 5)).resolves.toMatchObject({ page: 2, pageSize: 5 })
+    await expect(getProjects(2, 5, 'Kế hoạch')).resolves.toMatchObject({ page: 2, pageSize: 5 })
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('search')).toBe('Kế hoạch')
     await expect(getTasks('project-1')).resolves.toHaveLength(1)
     expect(fetchMock.mock.calls[1]?.[0]).toContain('/api/projects/project-1/tasks?page=1&pageSize=100')
+  })
+
+  it('uses email for member invitations and the existing project write routes', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(undefined, 204))
+    vi.stubGlobal('fetch', fetchMock)
+    await addProjectMember('project-1', { email: 'member@example.test', role: 'Viewer' })
+    await updateProjectMemberRole('project-1', 'member-1', 'Member')
+    await saveProjectMilestone('project-1', {
+      name: 'Bàn giao', dueDate: '2026-12-24', status: 'Planned', taskIds: ['task-1'],
+    }, 'm1')
+    await archiveProject('project-1')
+    expect(fetchMock.mock.calls.map(([url, options]) => [new URL(url).pathname, options.method])).toEqual([
+      ['/api/projects/project-1/members', 'POST'],
+      ['/api/projects/project-1/members/member-1', 'PATCH'],
+      ['/api/projects/project-1/milestones/m1', 'PUT'],
+      ['/api/projects/project-1', 'DELETE'],
+    ])
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: 'member@example.test', role: 'Viewer' })
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toMatchObject({ taskIds: ['task-1'] })
   })
 
   it('sends task creation and status updates to their endpoints', async () => {
@@ -162,9 +182,9 @@ describe('API modules', () => {
     expect(request.body).toBeUndefined()
   })
 
-  it('returns no risk when the AI endpoint is unavailable', async () => {
+  it('preserves service errors so task details can show a retry', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ detail: 'AI unavailable' }, 503)))
 
-    await expect(getTaskRisk('task-1')).resolves.toBeNull()
+    await expect(getTaskRisk('task-1')).rejects.toMatchObject({ status: 503 })
   })
 })
