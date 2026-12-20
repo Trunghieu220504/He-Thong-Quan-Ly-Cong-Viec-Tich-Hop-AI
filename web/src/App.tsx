@@ -1,3 +1,4 @@
+import { NotificationTask } from './components/NotificationTask'
 import { useState } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AppSidebar } from './components/AppSidebar.tsx'
@@ -9,7 +10,6 @@ import { LoginPage } from './pages/LoginPage.tsx'
 import { ProjectBoardPage } from './pages/ProjectBoardPage.tsx'
 import { ProjectDashboardPage } from './pages/ProjectDashboardPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
-import { NotificationTask } from './components/NotificationTask'
 import './App.css'
 
 function MainLayout() {
