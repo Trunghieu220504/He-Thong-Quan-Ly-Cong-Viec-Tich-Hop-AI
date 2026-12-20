@@ -53,7 +53,8 @@ public static class DependencyInjection
         services.AddSingleton(new OutboxEventRegistry()
             .Register<TaskAssignedIntegrationEvent>()
             .Register<TaskStatusChangedIntegrationEvent>()
-            .Register<TaskDueSoonIntegrationEvent>());
+            .Register<TaskDueSoonIntegrationEvent>()
+            .Register<TaskDeletedIntegrationEvent>());
         services.AddSingleton<OutboxProcessor>();
         services.AddHostedService(sp => sp.GetRequiredService<OutboxProcessor>());
     }

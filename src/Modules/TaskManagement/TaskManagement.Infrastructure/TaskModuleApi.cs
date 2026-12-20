@@ -141,7 +141,7 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
 
     private static TaskSummary ToSummary(ProjectTask task) =>
         new(task.Id, task.ProjectId, ToContract(task.Status), task.DueDate, task.AssigneeId,
-            task.EstimatedHours, task.ProgressPercent, task.Version, task.Title);
+            task.EstimatedHours, task.ProgressPercent, task.Version, task.Title, task.ParentTaskId);
 
     private static ProjectTaskStatus ToContract(DomainStatus status) => status switch
     {

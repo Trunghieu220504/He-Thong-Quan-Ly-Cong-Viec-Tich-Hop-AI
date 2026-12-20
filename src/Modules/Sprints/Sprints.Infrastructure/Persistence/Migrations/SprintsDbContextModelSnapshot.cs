@@ -50,6 +50,7 @@ namespace Sprints.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -90,10 +91,56 @@ namespace Sprints.Infrastructure.Persistence.Migrations
                     b.ToTable("sprint_tasks", "sprints");
                 });
 
+            modelBuilder.Entity("Sprints.Infrastructure.Persistence.SprintProgressSample", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Completed")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ObservedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SprintId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SprintId", "EventId")
+                        .IsUnique();
+
+                    b.HasIndex("SprintId", "ObservedAtUtc");
+
+                    b.ToTable("sprint_progress", "sprints");
+                });
+
             modelBuilder.Entity("Sprints.Domain.Entities.SprintTask", b =>
                 {
                     b.HasOne("Sprints.Domain.Entities.Sprint", null)
                         .WithMany("Tasks")
+                        .HasForeignKey("SprintId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Sprints.Infrastructure.Persistence.SprintProgressSample", b =>
+                {
+                    b.HasOne("Sprints.Domain.Entities.Sprint", null)
+                        .WithMany()
                         .HasForeignKey("SprintId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
