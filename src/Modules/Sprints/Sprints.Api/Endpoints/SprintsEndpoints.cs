@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using SharedKernel;
+using Sprints.Application.Sprints;
 using Sprints.Application.Sprints.AddTaskToSprint;
 using Sprints.Application.Sprints.CompleteSprint;
 using Sprints.Application.Sprints.CreateSprint;
@@ -47,6 +48,22 @@ public static class SprintsEndpoints
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
             var result = await sender.Send(new GetProjectSprintsQuery(projectId, userId), cancellationToken);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
+        });
+
+        group.MapPut("/sprints/{id:guid}", async (
+            Guid id, CreateSprintRequest request, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new UpdateSprintCommand(id, userId, request.Name, request.Goal, request.StartDate, request.EndDate), ct);
+            return result.IsSuccess ? Results.NoContent() : ToProblem(result);
+        });
+
+        group.MapDelete("/sprints/{id:guid}", async (
+            Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
+            var result = await sender.Send(new DeleteSprintCommand(id, userId), ct);
+            return result.IsSuccess ? Results.NoContent() : ToProblem(result);
         });
 
         group.MapPost("/sprints/{id:guid}/start", async (

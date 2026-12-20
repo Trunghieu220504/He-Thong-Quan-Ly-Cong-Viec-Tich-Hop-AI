@@ -18,7 +18,7 @@ public sealed class GetProjectsQueryHandler(
                 string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)));
 
         var (items, total) = await projects.GetPageByMemberAsync(
-            request.UserId, request.Page, request.PageSize, cancellationToken);
+            request.UserId, request.Page, request.PageSize, cancellationToken, request.Search);
 
         var dtos = items
             .Select(p => new ProjectSummaryDto(
@@ -28,7 +28,7 @@ public sealed class GetProjectsQueryHandler(
                 p.OwnerId,
                 p.Members.First(m => m.UserId == request.UserId).Role.ToString(),
                 p.Members.Count,
-                p.CreatedAt))
+                p.CreatedAt, p.StartDate, p.EndDate, p.ArchivedAt))
             .ToList();
 
         return Result<PagedResult<ProjectSummaryDto>>.Success(

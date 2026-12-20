@@ -46,6 +46,7 @@ public sealed class SprintBurndownTests
         public Task<bool> HasActiveSprintAsync(Guid projectId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public void Add(Sprint value) => throw new NotSupportedException();
+        public void Remove(Sprint value) => throw new NotSupportedException();
     }
 
     private sealed class TaskApi(TaskStatusCounts counts) : ITaskModuleApi

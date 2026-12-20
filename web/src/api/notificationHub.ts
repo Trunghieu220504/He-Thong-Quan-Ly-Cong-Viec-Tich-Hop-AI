@@ -11,7 +11,12 @@ function isUnauthorized(error: unknown) {
     || (error instanceof Error && /status code (?:returned from negotiate )?'401'/i.test(error.message))
 }
 
-export function startNotificationHub(url: string, sessionVersion: number, onNotification: (dto: NotificationDto) => void) {
+export function startNotificationHub(
+  url: string,
+  sessionVersion: number,
+  onNotification: (dto: NotificationDto) => void,
+  onReconnected?: () => void,
+) {
   let stopped = false
   let lastToken = ''
   let refreshOnNextAttempt = false
@@ -55,7 +60,10 @@ export function startNotificationHub(url: string, sessionVersion: number, onNoti
   connection.on('notificationReceived', (dto: NotificationDto) => {
     if (isActive()) onNotification(dto)
   })
-  connection.onreconnected(() => { authRetryUsed = false })
+  connection.onreconnected(() => {
+    authRetryUsed = false
+    if (isActive()) onReconnected?.()
+  })
 
   async function start() {
     try {

@@ -23,7 +23,7 @@ public sealed class CreateProjectCommandHandler(
         if (!await identity.UserExistsAsync(request.OwnerId, cancellationToken))
             return Result<Guid>.Forbidden("Tài khoản không tồn tại.");
 
-        var created = Project.Create(request.Name, request.Description, request.OwnerId);
+        var created = Project.Create(request.Name, request.Description, request.OwnerId, request.StartDate, request.EndDate);
         if (created.IsFailure)
             return Result<Guid>.ValidationFailure(created.Error!);
 
