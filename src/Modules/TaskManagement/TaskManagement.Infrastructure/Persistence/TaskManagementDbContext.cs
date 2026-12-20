@@ -17,12 +17,20 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
     public DbSet<TaskComment> Comments => Set<TaskComment>();
     public DbSet<TaskAuditEntry> AuditEntries => Set<TaskAuditEntry>();
     internal DbSet<TaskDeadlineReminder> DeadlineReminders => Set<TaskDeadlineReminder>();
+    internal DbSet<TaskHistoryRow> TaskHistory => Set<TaskHistoryRow>();
 
     internal const string DeadlineReminderKey = "PK_task_deadline_reminders";
 
     /// <summary>Đổi lỗi đồng thời của EF thành <see cref="TaskConcurrencyException"/> để Application không phụ thuộc EF.</summary>
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        var capturedAt = DateTime.UtcNow;
+        var snapshots = ChangeTracker.Entries<ProjectTask>()
+            .Where(entry => entry.State == EntityState.Added ||
+                (entry.State == EntityState.Modified && entry.Property(task => task.Version).IsModified))
+            .Select(entry => TaskHistoryRow.Capture(entry.Entity, capturedAt))
+            .ToArray();
+        TaskHistory.AddRange(snapshots);
         try
         {
             return await base.SaveChangesAsync(cancellationToken);
@@ -31,6 +39,11 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
         {
             throw new TaskConcurrencyException(ex);
         }
+        finally
+        {
+            foreach (var snapshot in snapshots)
+                Entry(snapshot).State = EntityState.Detached;
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -38,6 +51,14 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TaskManagementDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
+        modelBuilder.Entity<TaskHistoryRow>(history =>
+        {
+            history.ToTable("task_history");
+            history.HasKey(row => row.Id);
+            history.Property(row => row.Id).ValueGeneratedNever();
+            history.HasIndex(row => new { row.ProjectId, row.RecordedAtUtc, row.TaskId, row.Version });
+            history.Property(row => row.Status).HasConversion<string>().HasMaxLength(20);
+        });
         modelBuilder.Entity<TaskDeadlineReminder>(reminder =>
         {
             reminder.ToTable("task_deadline_reminders");

@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<TaskModuleApi>();
         services.AddScoped<ITaskModuleApi>(sp => sp.GetRequiredService<TaskModuleApi>());
         services.AddScoped<ITaskRiskSnapshotApi>(sp => sp.GetRequiredService<TaskModuleApi>());
+        services.AddScoped<ITaskHistoryApi>(sp => sp.GetRequiredService<TaskModuleApi>());
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<ITaskCollaborationRepository, TaskCollaborationRepository>();
         services.AddScoped<ITaskManagementUnitOfWork>(sp => sp.GetRequiredService<TaskManagementDbContext>());
