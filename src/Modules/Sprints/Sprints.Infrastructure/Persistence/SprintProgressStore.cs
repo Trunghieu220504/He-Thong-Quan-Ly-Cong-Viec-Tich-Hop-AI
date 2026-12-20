@@ -86,13 +86,24 @@ internal sealed class SprintProgressStore(SprintsDbContext db, ITaskModuleApi ta
 
         var projectTasks = await tasks.GetProjectTasksAsync(sprint.ProjectId, ct);
         var sprintTasks = projectTasks.Where(task => sprintIds.Contains(task.Id)).ToArray();
-        var withChildren = sprintTasks.Where(task => task.ParentTaskId.HasValue)
-            .Select(task => task.ParentTaskId!.Value).ToHashSet();
+        var parentByTaskId = projectTasks.ToDictionary(task => task.Id, task => task.ParentTaskId);
+        var visitedAncestors = new HashSet<Guid>();
+        var withSprintDescendants = new HashSet<Guid>();
+        foreach (var task in sprintTasks)
+        {
+            var parentId = task.ParentTaskId;
+            while (parentId is { } id && visitedAncestors.Add(id) && parentByTaskId.TryGetValue(id, out parentId))
+            {
+                if (sprintIds.Contains(id))
+                    withSprintDescendants.Add(id);
+            }
+        }
+
         var assignees = sprintTasks.GroupBy(task => task.AssigneeId)
             .Select(group =>
             {
                 var open = group.Where(task => task.Status != ProjectTaskStatus.Done).ToArray();
-                var estimable = open.Where(task => !withChildren.Contains(task.Id)).ToArray();
+                var estimable = open.Where(task => !withSprintDescendants.Contains(task.Id)).ToArray();
                 var known = estimable.Where(task => task.EstimatedHours.HasValue).ToArray();
                 return new SprintAssigneeWorkload(group.Key, group.Count(), open.Length,
                     estimable.Length > 0 && known.Length == 0 ? null : known.Sum(task =>

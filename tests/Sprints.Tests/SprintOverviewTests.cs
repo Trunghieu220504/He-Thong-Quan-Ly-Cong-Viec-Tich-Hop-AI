@@ -90,13 +90,17 @@ public sealed class SprintOverviewTests
         var assignee = Guid.NewGuid();
         var sprint = Sprint.Create(project, "Current", null, null, null).Value!;
         var parent = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.InProgress, null, assignee, 20);
-        var child = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.InProgress, null, assignee, 8, 25)
+        var intermediate = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.InProgress, null, assignee, 12)
         {
             ParentTaskId = parent.Id
         };
+        var child = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.InProgress, null, assignee, 8, 25)
+        {
+            ParentTaskId = intermediate.Id
+        };
         var unknown = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.Todo, null, assignee)
         {
-            ParentTaskId = parent.Id
+            ParentTaskId = intermediate.Id
         };
         var standaloneParent = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.InProgress, null, assignee, 10, 10);
         var outsideSprint = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.Todo, null, assignee, 40)
@@ -109,7 +113,7 @@ public sealed class SprintOverviewTests
         using var providers = new ServiceCollection()
             .AddSprintsInfrastructure(configuration)
             .AddScoped(_ => CreateDb())
-            .AddSingleton<ITaskModuleApi>(new TaskApi([parent, child, unknown, standaloneParent, outsideSprint]))
+            .AddSingleton<ITaskModuleApi>(new TaskApi([parent, intermediate, child, unknown, standaloneParent, outsideSprint]))
             .AddSingleton<IProjectsModuleApi, Projects>()
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
