@@ -19,6 +19,7 @@ export interface ProjectMember {
 
 export interface ProjectDetail {
   id: string
+  archivedAt?: string | null
   name: string
   description?: string
   ownerId: string
