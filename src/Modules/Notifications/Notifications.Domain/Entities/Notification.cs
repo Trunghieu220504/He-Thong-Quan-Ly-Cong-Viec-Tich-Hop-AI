@@ -22,6 +22,7 @@ public sealed class Notification
     public DateTime CreatedAt { get; private set; }
     public int? RiskTaskVersion { get; private set; }
     public DateTimeOffset? RiskAlertedAtUtc { get; private set; }
+    public DateTime? TaskDueDateUtc { get; private set; }
 
     private Notification() { }
 
@@ -35,7 +36,8 @@ public sealed class Notification
         Guid projectId,
         DateTime createdAtUtc,
         int? riskTaskVersion = null,
-        DateTimeOffset? riskAlertedAtUtc = null)
+        DateTimeOffset? riskAlertedAtUtc = null,
+        DateTime? taskDueDateUtc = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -54,7 +56,8 @@ public sealed class Notification
             IsRead = false,
             CreatedAt = createdAtUtc,
             RiskTaskVersion = riskTaskVersion,
-            RiskAlertedAtUtc = riskAlertedAtUtc
+            RiskAlertedAtUtc = riskAlertedAtUtc,
+            TaskDueDateUtc = taskDueDateUtc
         };
     }
 

@@ -21,6 +21,34 @@ namespace Api.Tests;
 public sealed class NotificationDeliveryWorkflowTests
 {
     [Fact]
+    public async Task Worker_discards_a_queued_reminder_after_the_deadline_changes()
+    {
+        await using var api = new WorkflowApiFactory();
+        using var user = api.CreateClient();
+        var userId = await LoginAsync(user, "stale-reminder@example.test");
+        var project = await CreateAsync(user, "/api/projects", new { name = "Changed deadline" });
+        var now = DateTime.UtcNow;
+        var due = DateTime.UnixEpoch.AddSeconds((long)(now.AddHours(1) - DateTime.UnixEpoch).TotalSeconds);
+        var task = await CreateAsync(user, $"/api/projects/{project}/tasks",
+            new { title = "Deadline", priority = "Low", assigneeId = userId, dueDate = due });
+        await using var scope = api.Services.CreateAsyncScope();
+        var bus = scope.ServiceProvider.GetRequiredService<IStrictIntegrationEventBus>();
+        await bus.PublishAsync(new TaskDueSoonIntegrationEvent(Guid.NewGuid(), now, task, project, "Deadline", userId, due));
+        var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+        Assert.Equal(2, await db.Deliveries.CountAsync());
+
+        using var edited = await user.PutAsJsonAsync($"/api/tasks/{task}",
+            new { title = "Deadline", priority = "Low", dueDate = due.AddHours(1), version = 1 });
+        edited.EnsureSuccessStatusCode();
+        await api.Services.GetRequiredService<NotificationDeliveryWorker>().ProcessPendingAsync();
+        Assert.All(await db.Deliveries.AsNoTracking().ToListAsync(), delivery =>
+        {
+            Assert.NotNull(delivery.AbandonedAtUtc);
+            Assert.Null(delivery.CompletedAtUtc);
+        });
+    }
+
+    [Fact]
     public async Task Worker_restarts_and_retries_only_the_failed_smtp_channel()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);

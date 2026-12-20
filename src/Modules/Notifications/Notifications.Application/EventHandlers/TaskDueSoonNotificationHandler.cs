@@ -35,7 +35,8 @@ public sealed class TaskDueSoonNotificationHandler(
             $"Công việc \"{current.Title ?? @event.TaskTitle}\" sẽ đến hạn lúc {@event.DueDateUtc:HH:mm dd/MM/yyyy} UTC.",
             @event.TaskId,
             @event.ProjectId,
-            @event.OccurredAtUtc);
+            @event.OccurredAtUtc,
+            taskDueDateUtc: @event.DueDateUtc);
 
         await repository.TryAddIdempotentAsync(notification, ct);
     }

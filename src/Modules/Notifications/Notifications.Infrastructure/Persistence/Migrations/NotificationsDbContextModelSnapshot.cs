@@ -52,6 +52,9 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                     b.Property<int?>("RiskTaskVersion")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("TaskDueDateUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("TaskId")
                         .HasColumnType("uuid");
 

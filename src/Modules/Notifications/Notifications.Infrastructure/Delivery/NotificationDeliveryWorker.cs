@@ -10,6 +10,7 @@ using Notifications.Contracts;
 using Notifications.Domain.Entities;
 using Notifications.Infrastructure.Persistence;
 using Projects.Contracts;
+using TaskManagement.Contracts;
 
 namespace Notifications.Infrastructure.Delivery;
 
@@ -114,6 +115,12 @@ public sealed class NotificationDeliveryWorker(
                 delivery.Fail(clock.GetUtcNow().UtcDateTime, "Dự án đã đóng hoặc người nhận không còn quyền truy cập.",
                     _settings.MaxAttempts, TimeSpan.Zero, permanent: true);
             }
+            else if (notice.Type == NotificationTypes.TaskDueSoon &&
+                !await IsCurrentDeadlineAsync(services.GetRequiredService<ITaskModuleApi>(), notice, linked.Token))
+            {
+                delivery.Fail(clock.GetUtcNow().UtcDateTime, "The task deadline or assignee has changed.",
+                    _settings.MaxAttempts, TimeSpan.Zero, permanent: true);
+            }
             else
             {
                 await SendAsync(services, delivery, notice, linked.Token);
@@ -133,6 +140,16 @@ public sealed class NotificationDeliveryWorker(
                 delivery.Channel, delivery.FailedAttempts, delivery.Id, error);
         }
         await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<bool> IsCurrentDeadlineAsync(ITaskModuleApi tasks, Notification notice, CancellationToken ct)
+    {
+        if (notice.TaskDueDateUtc is not { } due || due < clock.GetUtcNow().UtcDateTime)
+            return false;
+
+        var task = await tasks.GetTaskAsync(notice.TaskId, ct);
+        return task is not null && task.ProjectId == notice.ProjectId &&
+            task.AssigneeId == notice.UserId && task.Status != ProjectTaskStatus.Done && task.DueDate == due;
     }
 
     private static IQueryable<NotificationDelivery> Ready(NotificationsDbContext db, DateTime utcNow) =>
