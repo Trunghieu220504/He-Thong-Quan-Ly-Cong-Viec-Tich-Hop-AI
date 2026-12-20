@@ -1,5 +1,8 @@
 # Combine with docker-compose.yml and set PM_AI_MODEL_FILE to an absolute trusted artifact path.
 services:
+  api:
+    environment:
+      RiskScan__Enabled: "true"
   ai-service:
     build:
       target: deployment

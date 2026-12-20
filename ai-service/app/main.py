@@ -58,6 +58,7 @@ def predict_delay(request: PredictDelayRequest) -> PredictDelayResponse:
         probability=prediction.probability,
         model_version=model.version,
         data_source=model.data_source,
+        approved_for_alerts=model.approved_for_alerts,
         predicted_at_utc=datetime.now(timezone.utc),
         top_factors=model.top_factors(request.estimated_hours, request.days_until_due, request.progress_percent),
     )

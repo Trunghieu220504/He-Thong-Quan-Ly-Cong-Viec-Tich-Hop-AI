@@ -52,6 +52,7 @@ class RiskModel:
         self.trained_at_utc: str | None = payload.get("trained_at_utc")
         self.data_source: str = self.metrics.get("data", "unknown")
         self.artifact_sha256: str | None = None
+        self.approved_for_alerts = False
         self.high_threshold = float(payload.get("high_threshold", 0.5))
         if not 0 < self.high_threshold < 1:
             raise ValueError("Ngưỡng rủi ro cao không hợp lệ.")
@@ -165,6 +166,7 @@ class ModelStore:
             model = RiskModel(payload)
             if require_approved:
                 model.validate_for_deployment()
+                model.approved_for_alerts = True
             model.artifact_sha256 = digest
         except Exception:  # file hỏng hoặc khác phiên bản -> coi như chưa sẵn sàng, không làm sập service
             logger.exception("Không nạp được mô hình từ %s", path)

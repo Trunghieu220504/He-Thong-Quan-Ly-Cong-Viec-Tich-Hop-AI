@@ -40,6 +40,9 @@ public static class DependencyInjection
         return services;
     }
 
+    public static IServiceCollection AddTaskRiskScanning(this IServiceCollection services, IConfiguration configuration) =>
+        services.AddRiskScanning<TaskRiskSnapshotSource, ApprovedRiskPredictor>(configuration);
+
     public static IServiceCollection AddRiskScanning<TTasks, TPredictor>(this IServiceCollection services,
         IConfiguration configuration)
         where TTasks : class, IRiskScanTasks

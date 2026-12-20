@@ -15,7 +15,7 @@ internal sealed class PasswordResetTokenConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.ExpiresAtUtc).IsRequired();
-        builder.Property(x => x.UsedAtUtc);
+        builder.Property(x => x.UsedAtUtc).IsConcurrencyToken();
         builder.HasIndex(x => x.TokenHash).IsUnique();
         builder.HasIndex(x => new { x.UserId, x.UsedAtUtc });
     }
