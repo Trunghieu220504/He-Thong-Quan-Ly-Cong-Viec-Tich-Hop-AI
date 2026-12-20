@@ -24,7 +24,7 @@ test('Web + Identity + Projects: login and create project persist through the re
   expect(login.status()).toBe(200)
   const tokens = await login.json()
   await expect(page).toHaveURL(/\/projects$/)
-  await page.locator('.projects-header button').click()
+  await page.locator('.space-headline-row button').click()
   const name = `Ki\u1ec3m th\u1eed d\u1ef1 \u00e1n ${id}`
   await page.locator('#proj-name').fill(name)
   await page.locator('#proj-desc').fill('Synthetic PMS-236 integration data')
