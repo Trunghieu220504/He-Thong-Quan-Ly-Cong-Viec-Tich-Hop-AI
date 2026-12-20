@@ -11,7 +11,7 @@ export function ProjectsPage() {
   const [page, setPage] = useState(1)
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['projects', 'search', page, search],
+    queryKey: ['projects', 'search', page, search.trim()],
     queryFn: () => getProjects(page, 20, search),
   })
 
@@ -149,7 +149,7 @@ export function ProjectsPage() {
         {data && (page > 1 || data.totalCount > data.pageSize) && (
           <nav className="task-pagination" aria-label="Phân trang dự án">
             <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
-            <span>Trang {page} · {data.totalCount} dự án</span>
+            <span role="status">Trang {page} · {data.totalCount} dự án</span>
             <button type="button" className="btn btn-secondary" disabled={page * data.pageSize >= data.totalCount} onClick={() => setPage(page + 1)}>Trang sau</button>
           </nav>
         )}

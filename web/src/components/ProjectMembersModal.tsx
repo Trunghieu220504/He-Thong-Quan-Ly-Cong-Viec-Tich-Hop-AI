@@ -31,7 +31,10 @@ export function ProjectMembersModal({ isOpen, onClose, projectId, members, myRol
       return removeProjectMember(projectId, command.userId)
     },
     onSuccess: async (_, command) => {
-      if (command.type === 'add') setEmail('')
+      if (command.type === 'add') {
+        setEmail('')
+        setRole('Member')
+      }
       await Promise.all([
         client.invalidateQueries({ queryKey: ['project', projectId] }),
         client.invalidateQueries({ queryKey: ['projects'] }),
