@@ -15,7 +15,8 @@ public sealed class GetProjectTasksQueryValidator : AbstractValidator<GetProject
             .WithMessage("Priority không hợp lệ.");
         RuleFor(x => x.Search).MaximumLength(200);
         RuleFor(x => x.Label).MaximumLength(100);
-        RuleFor(x => x).Must(x => x.DueFrom is null || x.DueTo is null || x.DueFrom <= x.DueTo)
+        RuleFor(x => x).Must(x => x.DueFrom is null || x.DueTo is null ||
+            GetProjectTasksQuery.NormalizeUtc(x.DueFrom) <= GetProjectTasksQuery.NormalizeUtc(x.DueTo))
             .WithMessage("Khoảng hạn không hợp lệ.");
         RuleFor(x => x.Status)
             .Must(s => TaskParsing.TryParseStatus(s, out _))
