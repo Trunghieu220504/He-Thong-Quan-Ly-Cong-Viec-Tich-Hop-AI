@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage.tsx'
 import { ProjectBoardPage } from './pages/ProjectBoardPage.tsx'
 import { ProjectDashboardPage } from './pages/ProjectDashboardPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
+import { NotificationTask } from './components/NotificationTask'
 import './App.css'
 
 function MainLayout() {
@@ -17,6 +18,7 @@ function MainLayout() {
   return (
     <div className="app-workspace-body">
       <AppSidebar onOpenCreateProject={() => setIsCreateProjOpen(true)} />
+      <NotificationTask />
       <main className="app-main-content">
         <Outlet />
       </main>

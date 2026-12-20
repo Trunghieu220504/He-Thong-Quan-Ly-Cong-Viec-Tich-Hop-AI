@@ -165,6 +165,6 @@ describe('API modules', () => {
   it('returns no risk when the AI endpoint is unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ detail: 'AI unavailable' }, 503)))
 
-    await expect(getTaskRisk('task-1')).resolves.toBeNull()
+    await expect(getTaskRisk('task-1')).rejects.toMatchObject({ status: 503 })
   })
 })
