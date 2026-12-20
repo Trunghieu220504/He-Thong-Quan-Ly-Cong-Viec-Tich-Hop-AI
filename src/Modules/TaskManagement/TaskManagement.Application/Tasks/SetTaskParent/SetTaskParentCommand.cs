@@ -54,7 +54,10 @@ public sealed class SetTaskParentCommandHandler(
             // Check all visited versions in the same save so concurrent moves cannot form a cycle.
             foreach (var ancestor in related.Values)
                 ancestor.RecordHierarchyChange();
+            var previousParentId = task.ParentTaskId;
             task.SetParent(request.ParentTaskId);
+            unitOfWork.AddAuditEntry(TaskAuditEntry.Create(task.Id, request.ActorId, "task.parent.changed",
+                previousParentId?.ToString(), task.ParentTaskId?.ToString()));
             var saved = await TaskConcurrency.SaveAsync(unitOfWork, ct);
             if (saved.IsFailure)
                 return ProjectAccess.ToFailure<TaskDto>(saved);

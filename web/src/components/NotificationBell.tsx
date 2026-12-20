@@ -1,6 +1,7 @@
 import { IS_MOCK } from '../api/client.ts'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { markAllNotificationsAsRead, markNotificationAsRead, pushMockNotification } from '../api/notifications.ts'
 import { useNotificationSync } from '../hooks/useNotificationSync.ts'
 import { BellIcon } from './AppIcons.tsx'
@@ -62,6 +63,7 @@ export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const { notifications, unreadCount } = useNotificationSync()
 
   // Đóng dropdown khi click ra ngoài
@@ -99,9 +101,9 @@ export function NotificationBell() {
     if (!item.isRead) {
       readOneMutation.mutate(item.id)
     }
-    // Nếu có gắn với task hoặc sự kiện, có thể điều hướng hoặc kích hoạt modal
     if (item.taskId) {
-      window.dispatchEvent(new CustomEvent('pmai-open-task-detail', { detail: { taskId: item.taskId } }))
+      setIsOpen(false)
+      navigate(`/tasks/${encodeURIComponent(item.taskId)}`)
     }
   }
 

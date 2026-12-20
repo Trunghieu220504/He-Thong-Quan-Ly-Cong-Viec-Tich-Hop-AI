@@ -51,6 +51,7 @@ export function TaskCard({ task, isViewer = false, onEdit, onChangeStatus }: Pro
     queryKey: ['task-risk', task.id],
     queryFn: () => getTaskRisk(task.id),
     staleTime: 60 * 1000,
+    retry: false,
   })
 
   const style = {

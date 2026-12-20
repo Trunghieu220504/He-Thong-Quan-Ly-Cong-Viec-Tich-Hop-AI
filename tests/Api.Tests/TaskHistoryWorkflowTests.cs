@@ -9,6 +9,33 @@ namespace Api.Tests;
 public sealed class TaskHistoryWorkflowTests
 {
     [Fact]
+    public async Task Risk_candidates_page_only_open_tasks_in_active_projects()
+    {
+        await using var api = new WorkflowApiFactory();
+        using var owner = api.CreateClient();
+        await LoginAsync(owner, "risk-candidates@example.test");
+        var active = await CreateAsync(owner, "/api/projects", new { name = "Active tasks" });
+        var archived = await CreateAsync(owner, "/api/projects", new { name = "Archived tasks" });
+        var now = DateTime.UtcNow;
+        var work = new { title = "Upcoming", priority = "Low", dueDate = now.AddHours(2) };
+        var first = await CreateAsync(owner, $"/api/projects/{active}/tasks", work);
+        var second = await CreateAsync(owner, $"/api/projects/{active}/tasks", work);
+        var deleted = await CreateAsync(owner, $"/api/projects/{active}/tasks", work);
+        await CreateAsync(owner, $"/api/projects/{archived}/tasks", work);
+        using var deleteTask = await owner.DeleteAsync($"/api/tasks/{deleted}");
+        deleteTask.EnsureSuccessStatusCode();
+        using var archiveProject = await owner.DeleteAsync($"/api/projects/{archived}");
+        archiveProject.EnsureSuccessStatusCode();
+
+        await using var scope = api.Services.CreateAsyncScope();
+        var snapshots = scope.ServiceProvider.GetRequiredService<ITaskRiskSnapshotApi>();
+        var page1 = Assert.Single(await snapshots.ReadCandidatesAsync(null, now, 1));
+        var page2 = Assert.Single(await snapshots.ReadCandidatesAsync(page1.Id, now, 1));
+        Assert.Equal(new[] { first, second }.Order(), new[] { page1.Id, page2.Id });
+        Assert.Empty(await snapshots.ReadCandidatesAsync(page2.Id, now, 1));
+    }
+
+    [Fact]
     public async Task History_keeps_observed_versions_and_ignores_rejected_writes()
     {
         await using var api = new WorkflowApiFactory();

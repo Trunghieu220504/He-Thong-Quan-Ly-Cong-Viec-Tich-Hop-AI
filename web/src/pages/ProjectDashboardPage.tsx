@@ -5,6 +5,8 @@ import { ApiError, IS_MOCK } from '../api/client.ts'
 import { getProjectDashboard } from '../api/dashboard.ts'
 import { getProject, getProjects } from '../api/projects.ts'
 import { ProjectDashboard } from '../components/ProjectDashboard.tsx'
+import { WeeklyExport } from '../components/WeeklyExport.tsx'
+import { SprintWorkspace } from '../components/SprintWorkspace.tsx'
 
 export function DashboardError({ error, retry }: { error: unknown; retry: () => void }) {
   const title = error instanceof ApiError && error.status === 403
@@ -49,8 +51,6 @@ function DashboardProjectPicker() {
   )
 }
 
-import { WeeklyExport } from '../components/WeeklyExport'
-
 function ProjectReport({ projectId }: { projectId: string }) {
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => getProject(projectId), retry: false })
   const dashboard = useQuery({
@@ -77,7 +77,9 @@ function ProjectReport({ projectId }: { projectId: string }) {
       </header>
       {error ? <DashboardError error={error} retry={() => { void dashboard.refetch(); void project.refetch() }} />
         : dashboard.isLoading || project.isLoading ? <p role="status">Đang tải báo cáo dự án...</p>
-          : dashboard.data && <><ProjectDashboard data={dashboard.data} />{!IS_MOCK && <WeeklyExport projectId={projectId} />}</>}
+          : dashboard.data && <ProjectDashboard data={dashboard.data} />}
+      {!IS_MOCK && !error && dashboard.data && project.data && <WeeklyExport key={projectId} projectId={projectId} />}
+      {!IS_MOCK && !project.isError && project.data && <SprintWorkspace key={project.data.id} project={project.data} />}
     </div>
   )
 }

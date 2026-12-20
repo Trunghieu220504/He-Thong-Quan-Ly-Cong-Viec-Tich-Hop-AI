@@ -10,16 +10,20 @@ interface Props {
 export function CreateProjectModal({ isOpen, onClose }: Props) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
-    mutationFn: () => createProject({ name, description }),
+    mutationFn: () => createProject({ name: name.trim(), description, startDate: startDate || null, endDate: endDate || null }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] })
       setName('')
       setDescription('')
+      setStartDate('')
+      setEndDate('')
       setError(null)
       onClose()
     },
@@ -70,6 +74,13 @@ export function CreateProjectModal({ isOpen, onClose }: Props) {
                 maxLength={200}
               />
             </div>
+
+            <label className="form-group">Ngày bắt đầu
+              <input type="date" className="form-input" value={startDate} onChange={event => setStartDate(event.target.value)} />
+            </label>
+            <label className="form-group">Ngày kết thúc
+              <input type="date" className="form-input" min={startDate || undefined} value={endDate} onChange={event => setEndDate(event.target.value)} />
+            </label>
 
             <div className="form-group">
               <label className="form-label" htmlFor="proj-desc">
