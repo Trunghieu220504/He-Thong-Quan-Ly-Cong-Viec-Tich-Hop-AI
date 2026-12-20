@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { TaskCollaboration } from './TaskCollaboration'
 import { ApiError } from '../api/client.ts'
 import { getTaskRisk } from '../api/risk.ts'
 import { canDetachTask, detachTask, getProjectSprints } from '../api/sprints.ts'
@@ -354,6 +355,7 @@ export function TaskDetailModal({ isOpen, task, members, isViewer = false, canMa
             <div className="form-group">
               <label>Đánh giá rủi ro từ mô hình AI</label>
               {renderRiskSection()}
+              <TaskCollaboration id={task.id} readOnly={isViewer} manager={canManage} />
             </div>
           </div>
 
