@@ -10,7 +10,7 @@ public sealed class DeleteTaskCommandHandler(
     ITaskRepository tasks,
     ITaskManagementUnitOfWork unitOfWork,
     IProjectsModuleApi projects,
-    IIntegrationEventOutbox? outbox = null)
+    IIntegrationEventOutbox outbox)
     : ICommandHandler<DeleteTaskCommand, Result>
 {
     public async Task<Result> Handle(DeleteTaskCommand request, CancellationToken cancellationToken)
@@ -30,9 +30,11 @@ public sealed class DeleteTaskCommandHandler(
         if (deleted.IsFailure)
             return Result.ValidationFailure(deleted.Error!);
 
-        outbox?.Enqueue(new TaskDeletedIntegrationEvent(Guid.NewGuid(), task.DeletedAt!.Value, task.Id, task.ProjectId));
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        if (outbox is not null) await outbox.DispatchAsync(cancellationToken);
+        outbox.Enqueue(new TaskDeletedIntegrationEvent(Guid.NewGuid(), task.DeletedAt!.Value, task.Id, task.ProjectId));
+        var saved = await TaskConcurrency.SaveAsync(unitOfWork, cancellationToken);
+        if (saved.IsFailure) return saved;
+
+        await outbox.DispatchAsync(cancellationToken);
         return Result.Success();
     }
 }
