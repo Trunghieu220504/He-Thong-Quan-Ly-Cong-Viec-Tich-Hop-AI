@@ -190,7 +190,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
     },
   })
 
-  const isViewer = project?.myRole === 'Viewer'
+  const isViewer = project?.myRole === 'Viewer' || !!project?.archivedAt
 
   function toggleColumnCollapse(id: TaskStatus) {
     const next = collapsed.includes(id) ? collapsed.filter((status) => status !== id) : [...collapsed, id]
@@ -334,6 +334,9 @@ function ProjectBoard({ projectId }: { projectId: string }) {
         <div className="view-mode-tabs-bar">
           <Link to={`/projects/${project.id}/dashboard`} className="view-mode-tab-item">
             Tổng quan
+          </Link>
+          <Link to={`/projects/${project.id}/settings`} className="view-mode-tab-item">
+            Dự án và mốc thời gian
           </Link>
           <button
             type="button"
@@ -492,7 +495,7 @@ function ProjectBoard({ projectId }: { projectId: string }) {
       {/* TAB 2: DANH SÁCH CÔNG VIỆC DẠNG BẢNG */}
       {activeTab === 'list' && (
         <div style={{ padding: '0 24px 24px 24px' }}>
-          <div style={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: '8px', overflow: 'hidden' }}>
+          <div style={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: '8px', overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.875rem' }}>
               <thead style={{ background: '#f4f5f7', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontWeight: 600 }}>
                 <tr>
@@ -508,13 +511,12 @@ function ProjectBoard({ projectId }: { projectId: string }) {
                   <tr key={t.id} style={{ borderBottom: '1px solid var(--border)', background: idx % 2 === 0 ? '#ffffff' : '#fafbfc' }}>
                     <td
                       style={{ padding: '10px 14px', fontWeight: 500, cursor: 'pointer' }}
-                      onClick={() => handleOpenEdit(t)}
                       title="Nhấn để xem chi tiết & sửa công việc"
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ color: '#36b37e' }}>🔖</span>
                         <span style={{ color: '#6b778c', fontSize: '0.78rem' }}>{t.id}</span>
-                        <span style={{ color: '#0c66e4', textDecoration: 'none' }}>{t.title}</span>
+                        <button type="button" className="btn btn-secondary" onClick={() => handleOpenEdit(t)}>{t.title}</button>
                       </div>
                     </td>
                     <td style={{ padding: '10px 14px' }}>
@@ -563,12 +565,13 @@ function ProjectBoard({ projectId }: { projectId: string }) {
         projectId={project.id}
         members={project.members || []}
         myRole={project.myRole}
+        isArchived={!!project.archivedAt}
       />
 
       {/* PMS-158: Modal chi tiết & sửa task + mức rủi ro AI */}
       <TaskDetailModal
         key={editingTask?.id}
-        canManage={project.myRole === 'Owner' || project.myRole === 'Admin'}
+        canManage={!project.archivedAt && (project.myRole === 'Owner' || project.myRole === 'Admin')}
         isOpen={isDetailOpen}
         task={editingTask}
         members={project.members || []}

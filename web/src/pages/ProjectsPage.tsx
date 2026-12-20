@@ -7,18 +7,15 @@ import { PlusIcon, SearchIcon, UsersGroupIcon } from '../components/AppIcons.tsx
 
 export function ProjectsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
-  const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['projects', page, search.trim()],
-    queryFn: () => getProjects(page, 20, search.trim()),
+    queryKey: ['projects', 'search', page, search.trim()],
+    queryFn: () => getProjects(page, 20, search),
   })
 
   const projects = data?.items || []
-  const filtered = projects.filter((p) =>
-    p.name.toLowerCase().includes(search.toLowerCase()),
-  )
 
   return (
     <div className="board-page-main-wrapper">
@@ -49,7 +46,8 @@ export function ProjectsPage() {
               type="text"
               placeholder="Tìm kiếm dự án..."
               value={search}
-              aria-label="Tìm kiếm dự án" onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+              onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+              aria-label="Tìm kiếm dự án"
               className="board-search-input"
             />
           </div>
@@ -82,9 +80,12 @@ export function ProjectsPage() {
           </div>
         )}
 
-        {!isLoading && !isError && projects.length === 0 && (
+        {!isLoading && !isError && projects.length === 0 && search.trim() && (
+          <p role="status">Không tìm thấy dự án phù hợp.</p>
+        )}
+        {!isLoading && !isError && projects.length === 0 && !search.trim() && page === 1 && (
           <div className="status-state-box">
-            <h2 style={{ fontSize: '1.2rem', marginBottom: '8px' }}>{search ? "Không tìm thấy dự án phù hợp" : "Chưa có dự án nào"}</h2>
+            <h2 style={{ fontSize: '1.2rem', marginBottom: '8px' }}>Chưa có dự án nào</h2>
             <p className="state-description-text">
               Tạo không gian dự án đầu tiên để trải nghiệm bảng Kanban PMAI tích hợp AI.
             </p>
@@ -101,7 +102,7 @@ export function ProjectsPage() {
 
         {!isLoading && !isError && projects.length > 0 && (
           <div className="projects-card-grid">
-            {filtered.map((proj, idx) => {
+            {projects.map((proj, idx) => {
               const colors = ['bg-jira-redblue', 'bg-jira-purple', 'bg-jira-orange', 'bg-blue']
               const colorClass = colors[idx % colors.length]
 
@@ -118,6 +119,7 @@ export function ProjectsPage() {
                       </span>
                       <div>
                         <h2 className="project-headline-text">{proj.name}</h2>
+                        {proj.archivedAt && <span>Đã lưu trữ</span>}
                         <span className="project-key-label">{proj.id}</span>
                       </div>
                     </div>
@@ -144,13 +146,15 @@ export function ProjectsPage() {
             })}
           </div>
         )}
+        {data && (page > 1 || data.totalCount > data.pageSize) && (
+          <nav className="task-pagination" aria-label="Phân trang dự án">
+            <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+            <span role="status">Trang {page} · {data.totalCount} dự án</span>
+            <button type="button" className="btn btn-secondary" disabled={page * data.pageSize >= data.totalCount} onClick={() => setPage(page + 1)}>Trang sau</button>
+          </nav>
+        )}
       </div>
 
-      <nav aria-label="Trang dự án" style={{display:'flex', justifyContent:'center', gap:12, flexWrap:'wrap'}}>
-        <button disabled={page === 1} onClick={() => setPage(page - 1)}>Trang trước</button>
-        <span role="status">Trang {page} · {data?.totalCount ?? 0} dự án</span>
-        <button disabled={!data || page * 20 >= data.totalCount} onClick={() => setPage(page + 1)}>Trang sau</button>
-      </nav>
       <CreateProjectModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}

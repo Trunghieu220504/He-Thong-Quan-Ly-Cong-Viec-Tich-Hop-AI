@@ -93,6 +93,37 @@ public sealed class SprintProgressWorkflowTests
         Assert.Equal(0d, final.RemainingHours);
     }
 
+    [Fact]
+    public async Task Workload_counts_child_estimates_once_and_excludes_deleted_work()
+    {
+        await using var api = new WorkflowApiFactory();
+        using var owner = api.CreateClient();
+        var actor = await LoginAsync(owner, "workload-tree@example.test");
+        var project = await CreateAsync(owner, "/api/projects", new { name = "Workload tree" });
+        var taskPath = $"/api/projects/{project}/tasks";
+        var sprintId = await CreateAsync(owner, $"/api/projects/{project}/sprints", new { name = "Sprint 6" });
+        var sprint = $"/api/sprints/{sprintId}";
+        var parent = await CreateAsync(owner, taskPath,
+            new { title = "Parent", priority = "Low", assigneeId = actor, estimatedHours = 10 });
+        var child = await CreateAsync(owner, taskPath,
+            new { title = "Child", priority = "Low", assigneeId = actor, estimatedHours = 4, progressPercent = 25 });
+        using var linked = await owner.PatchAsJsonAsync($"/api/tasks/{child}/parent", new { parentTaskId = parent, version = 1 });
+        linked.EnsureSuccessStatusCode();
+        await AttachAsync(owner, sprint, parent);
+        await AttachAsync(owner, sprint, child);
+
+        var before = await owner.GetFromJsonAsync<SprintWorkloadReport>($"{sprint}/workload");
+        var workload = Assert.Single(before!.Assignees);
+        Assert.Equal(2, workload.RemainingTasks);
+        Assert.Equal(3d, workload.RemainingHours);
+        using var deleted = await owner.DeleteAsync($"/api/tasks/{child}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        var after = await owner.GetFromJsonAsync<SprintWorkloadReport>($"{sprint}/workload");
+        workload = Assert.Single(after!.Assignees);
+        Assert.Equal(1, workload.RemainingTasks);
+        Assert.Equal(10d, workload.RemainingHours);
+    }
+
     private static async Task AttachAsync(HttpClient client, string sprint, Guid taskId)
     {
         using var response = await client.PostAsJsonAsync($"{sprint}/tasks", new { taskId });

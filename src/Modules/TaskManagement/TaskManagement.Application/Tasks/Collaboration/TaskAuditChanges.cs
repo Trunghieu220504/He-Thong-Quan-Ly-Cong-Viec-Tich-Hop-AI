@@ -17,4 +17,8 @@ internal sealed record TaskAuditChanges(
         task.ProgressPercent, task.Labels.Count, task.Subtasks.Count);
 
     public string Serialize() => JsonSerializer.Serialize(this);
+
+    public static TaskAuditEntry LabelsChanged(ProjectTask task, Guid actorId, IReadOnlyList<string> previousLabels) =>
+        TaskAuditEntry.Create(task.Id, actorId, "task.labels.changed",
+            string.Join(',', previousLabels), string.Join(',', task.Labels));
 }
