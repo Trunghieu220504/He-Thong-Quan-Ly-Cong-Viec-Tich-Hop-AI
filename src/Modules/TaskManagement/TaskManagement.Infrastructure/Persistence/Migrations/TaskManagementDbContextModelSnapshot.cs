@@ -62,6 +62,31 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", "tasks");
                 });
 
+            modelBuilder.Entity("TaskManagement.Domain.Entities.ProjectLabel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("project_labels", "tasks");
+                });
+
             modelBuilder.Entity("TaskManagement.Domain.Entities.ProjectTask", b =>
                 {
                     b.Property<Guid>("Id")

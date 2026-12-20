@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TaskManagement.Application.Abstractions;
+using TaskManagement.Application.Tasks.Labels;
 using TaskManagement.Contracts;
 using TaskManagement.Contracts.Events;
 using TaskManagement.Infrastructure.Outbox;
@@ -25,6 +26,8 @@ public static class DependencyInjection
         services.AddScoped<ITaskRiskSnapshotApi>(sp => sp.GetRequiredService<TaskModuleApi>());
         services.AddScoped<ITaskHistoryApi>(sp => sp.GetRequiredService<TaskModuleApi>());
         services.AddScoped<ITaskRepository, TaskRepository>();
+        services.AddScoped<IProjectLabelRepository, ProjectLabelRepository>();
+        services.AddScoped<ProjectLabelService>();
         services.AddScoped<ITaskCollaborationRepository, TaskCollaborationRepository>();
         services.AddScoped<ITaskManagementUnitOfWork>(sp => sp.GetRequiredService<TaskManagementDbContext>());
         // Cần IStrictIntegrationEventBus (AddInProcessEventBus ở Host) để gửi tức thì sau khi lưu.

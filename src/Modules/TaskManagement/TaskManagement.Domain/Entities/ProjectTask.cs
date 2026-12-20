@@ -138,6 +138,21 @@ public sealed class ProjectTask : AggregateRoot<Guid>
         .Trim(',')
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    public Result ReplaceLabels(IEnumerable<string> labels)
+    {
+        var normalized = NormalizeLabels(labels);
+        if (normalized.Length > 2000)
+            return Result.ValidationFailure("Tổng độ dài nhãn không được vượt quá 2000 ký tự.");
+
+        if (LabelsCsv != normalized)
+        {
+            LabelsCsv = normalized;
+            MarkModified();
+        }
+
+        return Result.Success();
+    }
+
     private static string NormalizeLabels(IEnumerable<string>? labels)
     {
         if (labels is null) return string.Empty;
