@@ -271,8 +271,6 @@ jobs:
       MODEL_URL: ${{ vars.PHUONG_MODEL_URL }}
       MODEL_VERSION: ${{ vars.PHUONG_MODEL_VERSION }}
       MODEL_SHA256: ${{ vars.PHUONG_MODEL_SHA256 }}
-      MODEL_FILE: ${{ runner.temp }}/risk_model.joblib
-      MODEL_PATH: ${{ runner.temp }}/risk_model.joblib
       PREVIOUS_API_IMAGE: ${{ vars.PREVIOUS_MERGED_API_IMAGE }}
       AI_TEST_MODEL_MODE: supplied
       POSTGRES_PASSWORD: ${{ secrets.INTEGRATION_POSTGRES_PASSWORD }}
@@ -290,6 +288,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Set isolated model paths
+        shell: bash
+        run: |
+          echo "MODEL_FILE=$RUNNER_TEMP/risk_model.joblib" >> "$GITHUB_ENV"
+          echo "MODEL_PATH=$RUNNER_TEMP/risk_model.joblib" >> "$GITHUB_ENV"
       - name: Require PMS-235 dependencies (no training or mock fallback)
         shell: pwsh
         run: |
