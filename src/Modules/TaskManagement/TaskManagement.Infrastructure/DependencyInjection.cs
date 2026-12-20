@@ -2,9 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TaskManagement.Application.Abstractions;
+using TaskManagement.Application.Tasks.Attachments;
 using TaskManagement.Contracts;
 using TaskManagement.Contracts.Events;
 using TaskManagement.Infrastructure.Outbox;
+using TaskManagement.Infrastructure.Attachments;
 using TaskManagement.Infrastructure.Persistence;
 using TaskManagement.Infrastructure.Reminders;
 
@@ -26,6 +28,11 @@ public static class DependencyInjection
         services.AddScoped<ITaskHistoryApi>(sp => sp.GetRequiredService<TaskModuleApi>());
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<ITaskCollaborationRepository, TaskCollaborationRepository>();
+        services.Configure<TaskAttachmentStorageOptions>(configuration.GetSection("TaskAttachments"));
+        services.AddSingleton<ITaskAttachmentStorage, S3TaskAttachmentStorage>();
+        services.AddScoped<ITaskAttachmentRepository, TaskAttachmentRepository>();
+        services.AddScoped<TaskAttachmentService>();
+        services.AddHostedService<TaskAttachmentCleanup>();
         services.AddScoped<ITaskManagementUnitOfWork>(sp => sp.GetRequiredService<TaskManagementDbContext>());
         // Cần IStrictIntegrationEventBus (AddInProcessEventBus ở Host) để gửi tức thì sau khi lưu.
         services.AddScoped<IIntegrationEventOutbox, EfIntegrationEventOutbox>();

@@ -158,6 +158,49 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("tasks", "tasks");
                 });
 
+            modelBuilder.Entity("TaskManagement.Domain.Entities.TaskAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("character varying(180)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("State")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("State", "CreatedAtUtc");
+
+                    b.HasIndex("TaskId", "State", "CreatedAtUtc", "Id");
+
+                    b.ToTable("task_attachments", "tasks");
+                });
+
             modelBuilder.Entity("TaskManagement.Domain.Entities.TaskAuditEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -290,6 +333,15 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ParentTaskId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("TaskManagement.Domain.Entities.TaskAttachment", b =>
+                {
+                    b.HasOne("TaskManagement.Domain.Entities.ProjectTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }
