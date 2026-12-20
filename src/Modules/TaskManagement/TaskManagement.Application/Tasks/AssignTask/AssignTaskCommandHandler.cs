@@ -5,6 +5,7 @@ using Projects.Contracts;
 using SharedKernel;
 using TaskManagement.Application.Abstractions;
 using TaskManagement.Contracts.Events;
+using TaskManagement.Domain.Entities;
 
 namespace TaskManagement.Application.Tasks.AssignTask;
 
@@ -50,6 +51,8 @@ public sealed class AssignTaskCommandHandler(
         // Ghi sự kiện vào outbox TRƯỚC khi lưu để nó nằm chung transaction với task; gửi tức thì sau khi lưu xong.
         if (previousAssigneeId != task.AssigneeId)
         {
+            unitOfWork.AddAuditEntry(TaskAuditEntry.Create(task.Id, request.ActorId, "task.assignee.changed",
+                previousAssigneeId?.ToString(), task.AssigneeId?.ToString()));
             outbox.Enqueue(new TaskAssignedIntegrationEvent(
                 Guid.NewGuid(), DateTime.UtcNow, task.Id, task.ProjectId, task.Title,
                 task.AssigneeId, previousAssigneeId, request.ActorId));
