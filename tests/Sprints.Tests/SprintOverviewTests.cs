@@ -84,7 +84,7 @@ public sealed class SprintOverviewTests
     }
 
     [Fact]
-    public async Task Workload_UsesLeafEstimates_WithoutCountingParentHoursTwice()
+    public async Task Workload_DeduplicatesOnlyChildrenIncludedInTheSprint()
     {
         var project = Guid.NewGuid();
         var assignee = Guid.NewGuid();
@@ -98,13 +98,18 @@ public sealed class SprintOverviewTests
         {
             ParentTaskId = parent.Id
         };
-        foreach (var task in new[] { parent, child, unknown }) sprint.AddTask(task.Id);
+        var standaloneParent = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.InProgress, null, assignee, 10, 10);
+        var outsideSprint = new TaskSummary(Guid.NewGuid(), project, ProjectTaskStatus.Todo, null, assignee, 40)
+        {
+            ParentTaskId = standaloneParent.Id
+        };
+        foreach (var task in new[] { parent, child, unknown, standaloneParent }) sprint.AddTask(task.Id);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["ConnectionStrings:Default"] = "Host=localhost;Database=test" }).Build();
         using var providers = new ServiceCollection()
             .AddSprintsInfrastructure(configuration)
             .AddScoped(_ => CreateDb())
-            .AddSingleton<ITaskModuleApi>(new TaskApi([parent, child, unknown]))
+            .AddSingleton<ITaskModuleApi>(new TaskApi([parent, child, unknown, standaloneParent, outsideSprint]))
             .AddSingleton<IProjectsModuleApi, Projects>()
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
@@ -117,8 +122,8 @@ public sealed class SprintOverviewTests
         var report = (await progress.GetWorkloadAsync(sprint.Id))!;
         var workload = Assert.Single(report.Assignees);
         Assert.Equal(assignee, workload.AssigneeId);
-        Assert.Equal(3, workload.RemainingTasks);
-        Assert.Equal(6d, workload.RemainingHours);
+        Assert.Equal(4, workload.RemainingTasks);
+        Assert.Equal(15d, workload.RemainingHours);
         Assert.Equal(1, workload.WorkItemsWithUnknownHours);
     }
 

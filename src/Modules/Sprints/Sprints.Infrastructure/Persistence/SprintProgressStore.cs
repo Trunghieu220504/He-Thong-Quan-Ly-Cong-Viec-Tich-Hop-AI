@@ -81,11 +81,14 @@ internal sealed class SprintProgressStore(SprintsDbContext db, ITaskModuleApi ta
         if (sprint is null) return null;
 
         var sprintIds = sprint.Tasks.Select(link => link.TaskId).ToHashSet();
+        if (sprintIds.Count == 0)
+            return new SprintWorkloadReport(sprintId, clock.GetUtcNow().UtcDateTime, []);
+
         var projectTasks = await tasks.GetProjectTasksAsync(sprint.ProjectId, ct);
-        var withChildren = projectTasks.Where(task => task.ParentTaskId.HasValue)
+        var sprintTasks = projectTasks.Where(task => sprintIds.Contains(task.Id)).ToArray();
+        var withChildren = sprintTasks.Where(task => task.ParentTaskId.HasValue)
             .Select(task => task.ParentTaskId!.Value).ToHashSet();
-        var assignees = projectTasks.Where(task => sprintIds.Contains(task.Id))
-            .GroupBy(task => task.AssigneeId)
+        var assignees = sprintTasks.GroupBy(task => task.AssigneeId)
             .Select(group =>
             {
                 var open = group.Where(task => task.Status != ProjectTaskStatus.Done).ToArray();
