@@ -79,6 +79,13 @@ public sealed class SprintProgressWorkflowTests
         }, report.ScopeChanges.Select(change => change.Reason));
         var utcReport = (await owner.GetFromJsonAsync<SprintProgressReport>($"{history}?timeZone=UTC", JsonOptions))!;
         Assert.Equal(new DateOnly(2026, 12, 20), Assert.Single(utcReport.Points).Date);
+        var beforeMidnight = new DateTimeOffset(2026, 12, 20, 23, 59, 0, TimeSpan.FromHours(7));
+        var cutoff = Uri.EscapeDataString(beforeMidnight.ToString("O"));
+        var historical = (await owner.GetFromJsonAsync<SprintProgressReport>($"{history}?asOf={cutoff}", JsonOptions))!;
+        Assert.Equal(beforeMidnight.UtcDateTime, historical.AsOfUtc);
+        Assert.Equal(2, Assert.Single(historical.Points).Remaining);
+        Assert.Equal(2, historical.ScopeChanges.Count);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"{history}?asOf=2026-12-21T00:00:00Z")).StatusCode);
 
         var after = await owner.GetFromJsonAsync<SprintWorkloadReport>($"{sprint}/workload");
         var final = Assert.Single(after!.Assignees);

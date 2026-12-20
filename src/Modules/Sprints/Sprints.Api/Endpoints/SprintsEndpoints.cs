@@ -124,10 +124,11 @@ public static class SprintsEndpoints
         });
 
         group.MapGet("/sprints/{id:guid}/burndown/history", async (
-            Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct, string timeZone = "Asia/Ho_Chi_Minh") =>
+            Guid id, ClaimsPrincipal user, ISender sender, CancellationToken ct,
+            string timeZone = "Asia/Ho_Chi_Minh", DateTimeOffset? asOf = null) =>
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
-            var result = await sender.Send(new GetSprintProgressQuery(id, userId, timeZone), ct);
+            var result = await sender.Send(new GetSprintProgressQuery(id, userId, timeZone, asOf), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 

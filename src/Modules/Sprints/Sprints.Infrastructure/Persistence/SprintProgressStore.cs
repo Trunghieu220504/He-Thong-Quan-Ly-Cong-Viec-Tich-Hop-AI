@@ -57,9 +57,11 @@ internal sealed class SprintProgressStore(SprintsDbContext db, ITaskModuleApi ta
         db.Progress.Add(new SprintProgressSample(Guid.NewGuid(), sprint.Id, now, counts.Total, counts.Done, reason, taskId, eventId));
     }
 
-    public async Task<SprintProgressReport> GetProgressAsync(Guid sprintId, TimeZoneInfo timeZone, CancellationToken ct = default)
+    public async Task<SprintProgressReport> GetProgressAsync(Guid sprintId, TimeZoneInfo timeZone,
+        DateTimeOffset asOf, CancellationToken ct = default)
     {
-        var samples = await db.Progress.AsNoTracking().Where(p => p.SprintId == sprintId)
+        var asOfUtc = asOf.UtcDateTime;
+        var samples = await db.Progress.AsNoTracking().Where(p => p.SprintId == sprintId && p.ObservedAtUtc <= asOfUtc)
             .OrderBy(p => p.ObservedAtUtc).ThenBy(p => p.Id).ToListAsync(ct);
         var points = samples.GroupBy(p => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Utc(p.ObservedAtUtc), timeZone)))
             .Select(day =>
@@ -70,7 +72,7 @@ internal sealed class SprintProgressStore(SprintsDbContext db, ITaskModuleApi ta
         var scope = samples.Where(p => p.TaskId.HasValue && p.Reason is SprintProgressReason.TaskAdded
                 or SprintProgressReason.TaskRemoved or SprintProgressReason.TaskDeleted)
             .Select(p => new SprintScopeChange(Utc(p.ObservedAtUtc), p.TaskId!.Value, p.Reason, p.Total)).ToArray();
-        return new(sprintId, timeZone.Id, clock.GetUtcNow().UtcDateTime, points, scope);
+        return new(sprintId, timeZone.Id, asOfUtc, points, scope);
     }
 
     public async Task<SprintWorkloadReport?> GetWorkloadAsync(Guid sprintId, CancellationToken ct = default)
@@ -90,7 +92,7 @@ internal sealed class SprintProgressStore(SprintsDbContext db, ITaskModuleApi ta
                 var estimable = open.Where(task => !withChildren.Contains(task.Id)).ToArray();
                 var known = estimable.Where(task => task.EstimatedHours.HasValue).ToArray();
                 return new SprintAssigneeWorkload(group.Key, group.Count(), open.Length,
-                    open.Length > 0 && known.Length == 0 ? null : known.Sum(task =>
+                    estimable.Length > 0 && known.Length == 0 ? null : known.Sum(task =>
                         task.EstimatedHours!.Value * (1 - Math.Clamp(task.ProgressPercent, 0, 100) / 100d)),
                     estimable.Length - known.Length);
             }).OrderBy(row => row.AssigneeId).ToArray();

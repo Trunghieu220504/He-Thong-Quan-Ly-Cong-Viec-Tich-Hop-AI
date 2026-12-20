@@ -36,6 +36,7 @@ public sealed record SprintWorkloadReport(Guid SprintId, DateTime AsOfUtc, IRead
 
 public interface ISprintProgressReadApi
 {
-    Task<SprintProgressReport> GetProgressAsync(Guid sprintId, TimeZoneInfo timeZone, CancellationToken ct = default);
+    Task<SprintProgressReport> GetProgressAsync(Guid sprintId, TimeZoneInfo timeZone,
+        DateTimeOffset asOf, CancellationToken ct = default);
     Task<SprintWorkloadReport?> GetWorkloadAsync(Guid sprintId, CancellationToken ct = default);
 }

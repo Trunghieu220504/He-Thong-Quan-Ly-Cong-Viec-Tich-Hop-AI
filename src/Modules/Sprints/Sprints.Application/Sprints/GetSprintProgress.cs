@@ -6,12 +6,12 @@ using Sprints.Contracts;
 
 namespace Sprints.Application.Sprints;
 
-public sealed record GetSprintProgressQuery(Guid SprintId, Guid ActorId, string TimeZone)
+public sealed record GetSprintProgressQuery(Guid SprintId, Guid ActorId, string TimeZone, DateTimeOffset? AsOf = null)
     : IQuery<Result<SprintProgressReport>>;
 public sealed record GetSprintWorkloadQuery(Guid SprintId, Guid ActorId) : IQuery<Result<SprintWorkloadReport>>;
 
 public sealed class GetSprintProgressHandler(
-    ISprintRepository sprints, IProjectsModuleApi projects, ISprintProgressReadApi progress)
+    ISprintRepository sprints, IProjectsModuleApi projects, ISprintProgressReadApi progress, TimeProvider clock)
     : IQueryHandler<GetSprintProgressQuery, Result<SprintProgressReport>>,
       IQueryHandler<GetSprintWorkloadQuery, Result<SprintWorkloadReport>>
 {
@@ -24,7 +24,13 @@ public sealed class GetSprintProgressHandler(
             {
                 return Result<SprintProgressReport>.ValidationFailure("Múi giờ không hợp lệ.");
             }
-            return Result<SprintProgressReport>.Success(await progress.GetProgressAsync(request.SprintId, zone, ct));
+            var now = clock.GetUtcNow();
+            var asOf = request.AsOf ?? now;
+            if (asOf > now)
+                return Result<SprintProgressReport>.ValidationFailure("Thời điểm lịch sử không thể ở tương lai.");
+
+            var report = await progress.GetProgressAsync(request.SprintId, zone, asOf, ct);
+            return Result<SprintProgressReport>.Success(report);
         }, ct);
 
     public Task<Result<SprintWorkloadReport>> Handle(GetSprintWorkloadQuery request, CancellationToken ct) =>
