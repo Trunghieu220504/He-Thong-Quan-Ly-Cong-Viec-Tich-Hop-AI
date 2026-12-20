@@ -56,6 +56,7 @@ export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {},
   isRetry = false,
+  responseType: 'json' | 'blob' = 'json',
 ): Promise<T> {
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`
   const headers = new Headers(options.headers || {})
@@ -83,7 +84,7 @@ export async function apiClient<T>(
   if (response.status === 401 && !isRetry && tokens?.refreshToken && !endpoint.includes('/api/auth/')) {
     const newToken = await refreshAccessToken(tokens.accessToken, sessionVersion)
     if (newToken && useAuthStore.getState().tokens?.accessToken === newToken && useAuthStore.getState().sessionVersion === sessionVersion) {
-      return apiClient<T>(endpoint, options, true)
+      return apiClient<T>(endpoint, options, true, responseType)
     }
   }
 
@@ -118,5 +119,5 @@ export async function apiClient<T>(
     return {} as T
   }
 
-  return response.json() as Promise<T>
+  return (responseType === 'blob' ? response.blob() : response.json()) as Promise<T>
 }
