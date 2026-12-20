@@ -2325,3 +2325,11 @@ body {
   max-height: calc(90dvh - 132px);
   overflow-y: auto;
 }
+
+@media (max-width: 600px) {
+  .app-workspace-body .app-main-content { min-width: 0; }
+  .board-page-main-wrapper .kanban-columns-container { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .board-page-main-wrapper .kanban-column-wrapper { width: 100%; min-width: 0; }
+  .board-toolbar-strip, .space-headline-row, .view-mode-tabs-bar { flex-wrap: wrap; }
+  .task-detail-modal { max-width: 100%; }
+}
