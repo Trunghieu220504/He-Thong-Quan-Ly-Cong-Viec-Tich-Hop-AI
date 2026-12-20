@@ -63,6 +63,7 @@ builder.Services.AddSprintsInfrastructure(builder.Configuration);
 
 // ---- RiskAI: HttpClient gọi ai-service (AiService:BaseUrl, mặc định http://localhost:8000) ----
 builder.Services.AddRiskAIInfrastructure(builder.Configuration);
+builder.Services.AddTaskRiskScanning(builder.Configuration);
 
 builder.Services.AddNotificationsInfrastructure(builder.Configuration);
 builder.Services.AddNotificationDelivery(builder.Configuration);

@@ -27,6 +27,7 @@ def test_predict_delay_returns_risk_probability_and_model_version():
     assert body["risk"] == "low"  # còn 6,4 giờ việc trong 21 giờ tới hạn
     assert 0 <= body["probability"] <= 1
     assert body["model_version"] == MODEL_VERSION
+    assert body["approved_for_alerts"] is False
 
 
 def test_predict_delay_accepts_empty_body():
@@ -102,6 +103,7 @@ def test_deployment_requires_verified_artifact_and_can_load_after_recovery(monke
     monkeypatch.setenv("MODEL_SHA256", sha256(target.read_bytes()).hexdigest())
     assert client.get("/health/ready").status_code == 200
     assert client.get("/model-info").json()["data_source"] == "test_fixture"
+    assert client.post("/predict-delay", json={}).json()["approved_for_alerts"] is True
 
     restarted = ModelStore(target)
     assert restarted.get().version == store.get().version
