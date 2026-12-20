@@ -106,6 +106,7 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddPasswordRecoveryRateLimiting();
 
 // ---- JSON: enum nhận/trả dạng chuỗi ("Todo", không phải 0) để khớp contract với web ----
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -136,6 +137,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 if (corsOrigins.Length > 0) app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
