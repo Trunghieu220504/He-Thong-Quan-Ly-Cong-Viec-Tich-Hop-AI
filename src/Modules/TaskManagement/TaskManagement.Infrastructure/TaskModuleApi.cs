@@ -41,7 +41,7 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
         return task is null
             ? null
             : new TaskSummary(task.Id, task.ProjectId, ToContract(task.Status), task.DueDate, task.AssigneeId,
-                task.EstimatedHours, task.ProgressPercent, task.Version, task.Title);
+                task.EstimatedHours, task.ProgressPercent, task.Version, task.Title, task.ParentTaskId);
     }
 
     public async Task<TaskStatusCounts> CountByStatusAsync(
@@ -68,7 +68,7 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
     {
         var tasks = await db.Tasks.AsNoTracking().Where(t => t.ProjectId == projectId).OrderBy(t => t.Id).ToListAsync(cancellationToken);
         return tasks.Select(t => new TaskSummary(t.Id, t.ProjectId, ToContract(t.Status), t.DueDate,
-            t.AssigneeId, t.EstimatedHours, t.ProgressPercent, t.Version, t.Title)).ToArray();
+            t.AssigneeId, t.EstimatedHours, t.ProgressPercent, t.Version, t.Title, t.ParentTaskId)).ToArray();
     }
 
     public Task<bool> HasAssignedTasksAsync(Guid projectId, Guid assigneeId, CancellationToken cancellationToken = default) =>

@@ -24,11 +24,13 @@ public sealed class DeleteTaskCommandHandler(
         if (access.IsFailure)
             return access;
 
+        if (await tasks.HasChildrenAsync(task.Id, openOnly: false, cancellationToken))
+            return Result.Conflict("Gỡ hoặc xóa các công việc con trước khi xóa công việc cha.");
+
         var deleted = task.Delete(request.ActorId);
         if (deleted.IsFailure)
             return Result.ValidationFailure(deleted.Error!);
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        return await TaskConcurrency.SaveAsync(unitOfWork, cancellationToken);
     }
 }

@@ -70,6 +70,12 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("AssigneeId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ChecklistJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -97,18 +103,15 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
-                    b.Property<string>("ChecklistJson")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text")
-                        .HasDefaultValue("[]");
-
                     b.Property<string>("LabelsCsv")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasDefaultValue("");
+
+                    b.Property<Guid?>("ParentTaskId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Priority")
                         .IsRequired()
@@ -147,6 +150,8 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("DueDate");
+
+                    b.HasIndex("ParentTaskId");
 
                     b.HasIndex("ProjectId", "Status");
 
@@ -233,6 +238,14 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                         .HasName("PK_task_deadline_reminders");
 
                     b.ToTable("task_deadline_reminders", "tasks");
+                });
+
+            modelBuilder.Entity("TaskManagement.Domain.Entities.ProjectTask", b =>
+                {
+                    b.HasOne("TaskManagement.Domain.Entities.ProjectTask", null)
+                        .WithMany()
+                        .HasForeignKey("ParentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }
