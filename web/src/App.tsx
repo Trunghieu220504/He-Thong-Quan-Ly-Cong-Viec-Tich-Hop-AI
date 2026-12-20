@@ -10,6 +10,7 @@ import { NotificationTaskPage } from './pages/NotificationTaskPage.tsx'
 import { ProjectBoardPage } from './pages/ProjectBoardPage.tsx'
 import { ProjectDashboardPage } from './pages/ProjectDashboardPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
+import { PasswordRecovery } from './pages/PasswordRecovery'
 import { ProjectSettingsPage } from './pages/ProjectSettingsPage.tsx'
 import './App.css'
 
@@ -36,6 +37,8 @@ export function App() {
       <div className="app-root-shell">
         <Navbar />
         <Routes>
+          <Route path="/forgot-password" element={<PasswordRecovery key="forgot" reset={false} />} />
+          <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
           <Route path="/login" element={<LoginPage />} />
 
           {/* Các route yêu cầu đăng nhập bọc trong Sidebar Layout */}
