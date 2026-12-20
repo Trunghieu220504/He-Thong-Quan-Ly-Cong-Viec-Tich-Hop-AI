@@ -44,8 +44,6 @@ public sealed class RequestPasswordResetCommandHandler(
     IPasswordResetEmailSender emailSender,
     IIdentityUnitOfWork unitOfWork) : ICommandHandler<RequestPasswordResetCommand, Result>
 {
-    private const string GenericResponse = "Nếu email tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi.";
-
     public async Task<Result> Handle(RequestPasswordResetCommand request, CancellationToken cancellationToken)
     {
         var validation = await validator.ValidateAsync(request, cancellationToken);
@@ -63,7 +61,14 @@ public sealed class RequestPasswordResetCommandHandler(
             user.Id,
             TokenHash.Compute(rawToken),
             DateTime.UtcNow.AddMinutes(30)));
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (PasswordResetTokenConcurrencyException)
+        {
+            return Result.Success();
+        }
         await emailSender.SendAsync(user.Id, rawToken, cancellationToken);
         return Result.Success();
     }
@@ -103,7 +108,14 @@ public sealed class ResetPasswordCommandHandler(
         user.ChangePassword(PasswordHash.Create(passwordHasher.Hash(request.NewPassword)));
         token.MarkUsed();
         await sessions.RevokeAllForUserAsync(user.Id, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (PasswordResetTokenConcurrencyException)
+        {
+            return Result.Failure(InvalidToken);
+        }
         return Result.Success();
     }
 }

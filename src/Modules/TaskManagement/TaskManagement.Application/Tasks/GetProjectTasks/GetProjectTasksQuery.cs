@@ -15,4 +15,9 @@ public sealed record GetProjectTasksQuery(
     string? Label = null,
     int Page = 1,
     int PageSize = 50)
-    : IQuery<Result<PagedResult<TaskDto>>>;
+    : IQuery<Result<PagedResult<TaskDto>>>
+{
+    internal static DateTime? NormalizeUtc(DateTime? date) => date is { } value
+        ? value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        : null;
+}

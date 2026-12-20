@@ -116,7 +116,7 @@ describe('API modules', () => {
       title: 'Updated title', description: 'Updated description', priority: 'High' as const,
       dueDate: '2026-12-01T00:00:00Z', estimatedHours: 8, progressPercent: 60,
     }
-    await updateTask('task-1', { ...details, status: 'InProgress', assigneeId: 'user-2' })
+    await updateTask('task-1', { ...details, version: 6, status: 'InProgress', assigneeId: 'user-2' })
 
     expect(fetchMock).toHaveBeenCalledTimes(4)
     expect(fetchMock.mock.calls.map(([url, request]) => [url, request.method])).toEqual([
