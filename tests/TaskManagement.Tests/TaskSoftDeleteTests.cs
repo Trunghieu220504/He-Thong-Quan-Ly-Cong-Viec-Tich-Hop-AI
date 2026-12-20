@@ -169,6 +169,37 @@ public sealed class TaskSoftDeleteTests
         Assert.Equal(new[] { todo.Id, done.Id }.Order(), listed.Select(t => t.Id).Order());
     }
 
+    [Fact]
+    public async Task Task_planning_survives_reload_and_omitted_checklist_is_preserved()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var projectId = Guid.NewGuid();
+        var task = ProjectTask.Create(projectId, "Review", null, TaskPriority.Low, null, null, Guid.NewGuid(),
+            2.5, 30, ["QA"], [new(" Review UI ", true)]).Value!;
+        await fixture.SeedAsync(task);
+        var (items, total) = await fixture.Repository.GetPageByProjectAsync(projectId, null, null, null,
+            "REVI", null, null, "qa", 1, 1);
+        Assert.Equal(1, total);
+        var loaded = Assert.Single(items);
+        Assert.Equal(new TaskChecklistItem("Review UI", true), Assert.Single(loaded.Subtasks));
+        Assert.Equal(2.5, loaded.EstimatedHours);
+        Assert.Equal(30, loaded.ProgressPercent);
+        Assert.True(loaded.Update("Review", null, TaskPriority.Low, null, 0, 0).IsSuccess);
+        Assert.Single(loaded.Subtasks);
+        Assert.True(loaded.Update("Review", null, TaskPriority.Low, null, 0, 0, [], []).IsSuccess);
+        Assert.Empty(loaded.Subtasks);
+        Assert.Empty(loaded.Labels);
+    }
+
+    [Fact]
+    public void Postgres_migration_matches_the_task_model()
+    {
+        using var db = new TaskManagementDbContext(new DbContextOptionsBuilder<TaskManagementDbContext>()
+            .UseNpgsql("Host=unused").Options);
+        Assert.Contains("20261220120000_AddTaskChecklist", db.Database.GetMigrations());
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
     private sealed class Fixture(TaskManagementDbContext db, ServiceProvider provider, SqliteConnection connection)
         : IAsyncDisposable
     {

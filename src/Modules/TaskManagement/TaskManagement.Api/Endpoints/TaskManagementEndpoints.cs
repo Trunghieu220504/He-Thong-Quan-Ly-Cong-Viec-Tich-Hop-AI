@@ -13,17 +13,19 @@ using TaskManagement.Application.Tasks.DeleteTask;
 using TaskManagement.Application.Tasks.GetProjectTasks;
 using TaskManagement.Application.Tasks.GetTaskById;
 
+using TaskManagement.Domain.Entities;
+
 namespace TaskManagement.Api.Endpoints;
 
 public static class TaskManagementEndpoints
 {
     public sealed record CreateTaskRequest(
         string Title, string? Description, string Priority, Guid? AssigneeId, DateTime? DueDate,
-        double? EstimatedHours = null, int ProgressPercent = 0, string[]? Labels = null);
+        double? EstimatedHours = null, int ProgressPercent = 0, string[]? Labels = null, IReadOnlyList<TaskChecklistItem>? Subtasks = null);
 
     // The handler checks project access before requiring a positive version; stale versions return 409.
     public sealed record UpdateTaskRequest(string Title, string? Description, string Priority, DateTime? DueDate,
-        double? EstimatedHours, int ProgressPercent, int? Version = null, string[]? Labels = null);
+        double? EstimatedHours, int ProgressPercent, int? Version = null, string[]? Labels = null, IReadOnlyList<TaskChecklistItem>? Subtasks = null);
 
     public sealed record ChangeTaskStatusRequest(string Status, int? Version = null);
 
@@ -39,7 +41,7 @@ public static class TaskManagementEndpoints
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
             var result = await sender.Send(new CreateTaskCommand(
                 projectId, userId, req.Title, req.Description, req.Priority, req.AssigneeId, req.DueDate,
-                req.EstimatedHours, req.ProgressPercent, req.Labels), ct);
+                req.EstimatedHours, req.ProgressPercent, req.Labels, req.Subtasks), ct);
             return result.IsSuccess
                 ? Results.Created($"/api/tasks/{result.Value!.Id}", result.Value)
                 : ToProblem(result);
@@ -84,7 +86,7 @@ public static class TaskManagementEndpoints
         {
             if (!TryGetUserId(user, out var userId)) return Results.Unauthorized();
             var result = await sender.Send(new UpdateTaskCommand(taskId, userId, req.Title, req.Description,
-                req.Priority, req.DueDate, req.EstimatedHours, req.ProgressPercent, req.Version, req.Labels), ct);
+                req.Priority, req.DueDate, req.EstimatedHours, req.ProgressPercent, req.Version, req.Labels, req.Subtasks), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
 

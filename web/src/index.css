@@ -2297,3 +2297,31 @@ body {
   .app-sidebar { position: fixed; top: 56px; bottom: 0; left: 0; z-index: 90; box-shadow: var(--jira-shadow-card-hover); }
   .sidebar-collapse-edge-btn { opacity: 1; }
 }
+
+.task-planning-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.task-planning-fields legend { padding: 0 4px; font-weight: 600; }
+.task-checklist-heading, .task-checklist-row, .task-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.task-checklist-row label { flex: 1; min-width: 0; margin: 0; }
+.task-pagination { justify-content: center; flex-wrap: wrap; padding: 12px; }
+@media (max-width: 520px) {
+  .task-planning-fields .form-grid-row { grid-template-columns: 1fr; }
+}
+.task-plan-summary { display: flex; flex-wrap: wrap; gap: 8px; font-size: .85rem; overflow-wrap: anywhere; }
+
+.task-create-dialog .modal-body {
+  max-height: calc(90dvh - 132px);
+  overflow-y: auto;
+}

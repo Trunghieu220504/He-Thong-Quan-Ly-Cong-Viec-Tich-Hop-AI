@@ -4,6 +4,9 @@ import { createTask } from '../api/tasks.ts'
 import type { ProjectMember } from '../types/project.ts'
 import type { TaskPriority } from '../types/task.ts'
 
+import { readTaskPlanning, TaskPlanningFields } from './TaskPlanningFields.tsx'
+import type { TaskPlanning } from '../types/task.ts'
+
 interface Props {
   isOpen: boolean
   onClose: () => void
@@ -22,8 +25,9 @@ export function CreateTaskModal({ isOpen, onClose, projectId, members }: Props) 
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (planning: TaskPlanning) =>
       createTask(projectId, {
+        ...planning,
         title,
         description: description.trim() ? description : undefined,
         priority,
@@ -48,19 +52,19 @@ export function CreateTaskModal({ isOpen, onClose, projectId, members }: Props) 
 
   if (!isOpen) return null
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!title.trim()) return
     setError(null)
-    mutation.mutate()
+    mutation.mutate(readTaskPlanning(e.currentTarget))
   }
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-content">
+      <div className="modal-content task-create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-task-heading">
         <div className="modal-header">
-          <h2>Tạo công việc mới</h2>
-          <button type="button" onClick={onClose} className="btn btn-secondary btn-sm">
+          <h2 id="create-task-heading">Tạo công việc mới</h2>
+          <button type="button" onClick={onClose} aria-label="Đóng" disabled={mutation.isPending} className="btn btn-secondary btn-sm">
             ✕
           </button>
         </div>
@@ -150,10 +154,11 @@ export function CreateTaskModal({ isOpen, onClose, projectId, members }: Props) 
                 onChange={(e) => setDueDate(e.target.value)}
               />
             </div>
+            <TaskPlanningFields disabled={mutation.isPending} />
           </div>
 
           <div className="modal-footer">
-            <button type="button" onClick={onClose} className="btn btn-secondary">
+            <button type="button" onClick={onClose} disabled={mutation.isPending} className="btn btn-secondary">
               Hủy
             </button>
             <button type="submit" className="btn btn-primary" disabled={mutation.isPending}>

@@ -9,43 +9,31 @@ interface PagedTasksResponse {
   totalCount: number
 }
 
-/**
- * PMS-157: [W0] getTasks đọc dạng phân trang, mặc định pageSize=100
- */
-export async function getTasks(
-  projectId: string,
-  page = 1,
-  pageSize = 100,
-  status?: TaskStatus,
-): Promise<TaskItem[]> {
-  if (IS_MOCK) {
-    return mockService.getTasks(projectId, page, pageSize, status)
-  }
+export interface TaskFilters {
+  search?: string
+  status?: TaskStatus
+  label?: string
+  assigneeId?: string
+  priority?: TaskItem['priority']
+}
 
-  const queryParams = new URLSearchParams()
-  queryParams.set('page', String(page))
-  queryParams.set('pageSize', String(pageSize))
-  if (status) {
-    queryParams.set('status', status)
+export async function getTaskPage(projectId: string, page: number, pageSize: number, filters: TaskFilters = {}): Promise<PagedTasksResponse> {
+  if (IS_MOCK) return mockService.getTaskPage(projectId, page, pageSize, filters)
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value)
   }
+  const response = await apiClient<PagedTasksResponse | TaskItem[]>(`/api/projects/${projectId}/tasks?${params}`)
+  return Array.isArray(response) ? { items: response, page, pageSize, totalCount: response.length } : response
+}
 
-  const response = await apiClient<PagedTasksResponse | TaskItem[]>(
-    `/api/projects/${projectId}/tasks?${queryParams.toString()}`,
-  )
-
-  // Bóc tách linh hoạt: nếu backend trả PagedResult { items: [...] } thì lấy items, nếu trả mảng thì lấy trực tiếp
-  if (response && 'items' in response && Array.isArray(response.items)) {
-    return response.items
-  }
-  if (Array.isArray(response)) {
-    return response
-  }
-  return []
+export async function getTasks(projectId: string, page = 1, pageSize = 100, status?: TaskStatus) {
+  return (await getTaskPage(projectId, page, pageSize, { status })).items
 }
 
 export async function getTaskById(taskId: string): Promise<TaskItem> {
   if (IS_MOCK) {
-    const task = mockService.getTasks('').find((t) => t.id === taskId)
+    const task = mockService.getTaskById(taskId)
     if (task) return task
   }
 
@@ -110,6 +98,8 @@ export async function updateTask(taskId: string, data: Partial<TaskItem>): Promi
       dueDate: 'dueDate' in data ? data.dueDate ?? null : current.dueDate ?? null,
       estimatedHours: data.estimatedHours === undefined ? current.estimatedHours ?? null : data.estimatedHours,
       progressPercent,
+      labels: data.labels,
+      subtasks: data.subtasks,
       version: data.version ?? current.version,
     }),
   })

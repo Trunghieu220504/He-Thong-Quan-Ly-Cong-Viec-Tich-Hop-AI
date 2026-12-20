@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from './client.ts'
-import { getTasks, updateTaskStatus } from './tasks.ts'
+import { getTaskPage, updateTaskStatus } from './tasks.ts'
 import { ProjectDashboardPage } from '../pages/ProjectDashboardPage.tsx'
 import { ProjectBoardPage } from '../pages/ProjectBoardPage.tsx'
 
@@ -14,7 +14,7 @@ const { getProject, getProjects, getProjectDashboard } = vi.hoisted(() => ({
 }))
 vi.mock('./projects.ts', () => ({ getProject, getProjects }))
 vi.mock('./dashboard.ts', () => ({ getProjectDashboard }))
-vi.mock('./tasks.ts', () => ({ getTasks: vi.fn(async () => []), updateTaskStatus: vi.fn() }))
+vi.mock('./tasks.ts', () => ({ getTaskPage: vi.fn(async () => ({ items: [], page: 1, pageSize: 20, totalCount: 0 })), updateTaskStatus: vi.fn() }))
 
 let container: HTMLDivElement
 let root: Root
@@ -88,7 +88,10 @@ it('sends the displayed task version and refreshes the board after a status conf
     priority: 'Low' as const, createdAt: '', version: 4 }
   getProject.mockResolvedValue({ id: 'a', name: 'Dự án A', myRole: 'Owner', members: [] })
   getProjectDashboard.mockResolvedValue({ tasks: { total: 1, done: 0, completionPercent: 0 }, activeSprint: null })
-  vi.mocked(getTasks).mockResolvedValueOnce([task]).mockResolvedValueOnce([{ ...task, status: 'InProgress', version: 5 }])
+  const firstPage = { items: [task], page: 1, pageSize: 20, totalCount: 1 }
+  vi.mocked(getTaskPage).mockResolvedValueOnce(firstPage).mockResolvedValueOnce({
+    ...firstPage, items: [{ ...task, status: 'InProgress', version: 5 }],
+  })
   vi.mocked(updateTaskStatus).mockRejectedValueOnce(new ApiError(409, 'Conflict'))
   await render('/projects/a')
   await click('Danh sách việc (Backlog/List)')
@@ -102,4 +105,24 @@ it('sends the displayed task version and refreshes the board after a status conf
   expect(updateTaskStatus).toHaveBeenCalledWith('t1', 'Done', 4)
   expect(container.textContent).toContain('Công việc đã thay đổi')
   expect(select.value).toBe('InProgress')
+})
+
+it('requests the next task page and resets to the first page after searching', async () => {
+  getProject.mockResolvedValue({ id: 'a', name: 'Dự án A', myRole: 'Viewer', members: [] })
+  getProjectDashboard.mockResolvedValue({ tasks: { total: 125, done: 0, completionPercent: 0 } })
+  vi.mocked(getTaskPage).mockImplementation(async (_, page, pageSize, filters) => ({
+    items: [], page, pageSize, totalCount: filters?.search ? 1 : 125,
+  }))
+  await render('/projects/a')
+  await click('Trang sau')
+  expect(getTaskPage).toHaveBeenLastCalledWith('a', 2, 20, expect.anything())
+  const search = container.querySelector<HTMLInputElement>('.board-search-input')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'kiểm tra')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)) })
+  await flush()
+  expect(getTaskPage).toHaveBeenLastCalledWith('a', 1, 20, expect.objectContaining({ search: 'kiểm tra' }))
+  expect(container.textContent).toContain('Trang 1/1 · 1 công việc')
 })
