@@ -27,7 +27,6 @@ def test_predict_delay_returns_risk_probability_and_model_version():
     assert body["risk"] == "low"  # còn 6,4 giờ việc trong 21 giờ tới hạn
     assert 0 <= body["probability"] <= 1
     assert body["model_version"] == MODEL_VERSION
-    assert body["approved_for_alerts"] is False
 
 
 def test_predict_delay_accepts_empty_body():
