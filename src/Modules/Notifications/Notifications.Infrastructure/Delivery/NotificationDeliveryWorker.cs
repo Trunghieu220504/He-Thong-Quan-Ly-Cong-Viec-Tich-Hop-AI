@@ -57,13 +57,17 @@ public sealed class NotificationDeliveryWorker(
         }
     }
 
-    public async Task ProcessPendingAsync(CancellationToken cancellationToken = default)
+    public Task ProcessPendingAsync(CancellationToken cancellationToken = default) =>
+        Task.WhenAll(ProcessChannelAsync(NotificationChannel.SignalR, cancellationToken),
+            ProcessChannelAsync(NotificationChannel.Email, cancellationToken));
+
+    private async Task ProcessChannelAsync(NotificationChannel channel, CancellationToken cancellationToken)
     {
         await using var lookup = scopes.CreateAsyncScope();
         var db = lookup.ServiceProvider.GetRequiredService<NotificationsDbContext>();
         var ids = await Ready(db, clock.GetUtcNow().UtcDateTime)
+            .Where(d => d.Channel == channel)
             .OrderBy(d => d.NextAttemptAtUtc)
-            .ThenBy(d => d.Channel != NotificationChannel.SignalR)
             .ThenBy(d => d.Id)
             .Select(d => d.Id)
             .Take(_settings.BatchSize)
