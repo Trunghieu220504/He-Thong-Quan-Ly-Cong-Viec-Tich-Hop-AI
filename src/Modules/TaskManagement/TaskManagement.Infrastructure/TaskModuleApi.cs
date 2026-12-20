@@ -46,12 +46,35 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
     public async Task<IReadOnlyList<TaskSummary>> ReadCandidatesAsync(
         Guid? afterTaskId, DateTime utcNow, int limit, CancellationToken cancellationToken = default)
     {
+        if (limit <= 0) return [];
         var query = db.Tasks.AsNoTracking().Where(task => task.Status != DomainStatus.Done && task.DueDate > utcNow);
-        if (afterTaskId is { } after)
-            query = query.Where(task => task.Id.CompareTo(after) > 0);
+        var candidates = new List<TaskSummary>();
+        var activeProjects = new Dictionary<Guid, bool>();
+        var batchSize = Math.Clamp(limit, 50, 500);
+        while (candidates.Count < limit)
+        {
+            var batch = afterTaskId is { } after ? query.Where(task => task.Id.CompareTo(after) > 0) : query;
+            var rows = await batch.OrderBy(task => task.Id).Take(batchSize).ToListAsync(cancellationToken);
+            foreach (var row in rows)
+            {
+                if (!activeProjects.TryGetValue(row.ProjectId, out var active))
+                {
+                    active = projects is null || await projects.IsProjectActiveAsync(row.ProjectId, cancellationToken);
+                    activeProjects.Add(row.ProjectId, active);
+                }
 
-        var rows = await query.OrderBy(task => task.Id).Take(limit).ToListAsync(cancellationToken);
-        return rows.ConvertAll(ToSummary);
+                if (active)
+                    candidates.Add(ToSummary(row));
+                if (candidates.Count == limit)
+                    return candidates;
+            }
+
+            if (rows.Count < batchSize)
+                break;
+            afterTaskId = rows[^1].Id;
+        }
+
+        return candidates;
     }
 
     public async Task<IReadOnlyList<TaskHistorySnapshot>> ReadProjectHistoryAsync(
@@ -126,7 +149,8 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
                     active = await projects.IsProjectActiveAsync(task.ProjectId, cancellationToken);
                     activeProjects.Add(task.ProjectId, active);
                 }
-                if (!active) continue;
+                if (!active || await projects.GetMemberRoleAsync(task.ProjectId, task.AssigneeId!.Value, cancellationToken) is null)
+                    continue;
             }
 
             var reminder = new TaskDeadlineReminder(task.Id, day);
