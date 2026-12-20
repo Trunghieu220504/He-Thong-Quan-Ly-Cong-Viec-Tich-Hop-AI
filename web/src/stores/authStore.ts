@@ -59,11 +59,12 @@ export const useAuthStore = create<AuthState>()(
       setUser: (user) => set({ user }),
 
       logout: () => {
-        set({
+        set((state) => ({
+          sessionVersion: state.sessionVersion + 1,
           tokens: null,
           user: null,
           isAuthenticated: false,
-        })
+        }))
       },
     }),
     {
