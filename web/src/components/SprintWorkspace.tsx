@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { attachTask, canDetachTask, changeSprintState, deleteSprint, detachTask, getProjectSprints, getSprintHistory,
   getSprintWorkload, saveSprint, type ProjectSprint, type SprintForm } from '../api/sprints.ts'
-import { getTaskPage } from '../api/tasks.ts'
+import { getTaskById, getTaskPage } from '../api/tasks.ts'
 import type { ProjectDetail } from '../types/project.ts'
 
 const statusLabels: Record<ProjectSprint['status'], string> = { Planned: 'Dự kiến', Active: 'Đang chạy', Completed: 'Hoàn tất' }
@@ -51,6 +51,39 @@ function SprintMetrics({ sprintId, members }: { sprintId: string; members: Proje
 function localDateTime() {
   const now = new Date()
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
+function SprintTasks({ sprint, allowDetach, busy, onDetach }: {
+  sprint: ProjectSprint; allowDetach: boolean; busy: boolean; onDetach: (taskId: string) => void
+}) {
+  const [page, setPage] = useState(1)
+  const pageSize = 10
+  const last = Math.max(1, Math.ceil(sprint.tasks.length / pageSize))
+  const current = Math.min(page, last)
+  const visible = sprint.tasks.slice((current - 1) * pageSize, current * pageSize)
+  const details = useQueries({ queries: visible.map(task => ({
+    queryKey: ['sprint-task-detail', task.taskId], queryFn: () => getTaskById(task.taskId), retry: false,
+  })) })
+  if (visible.length === 0) return null
+  return (
+    <>
+      <h4>Công việc trong sprint</h4>
+      <ul>{visible.map((task, index) => {
+        const detail = details[index]
+        const name = detail.data?.title ?? task.taskId
+        return <li key={task.taskId}>
+          <span>{name}</span>
+          {allowDetach && <button type="button" aria-label={`Gỡ ${name} khỏi sprint`} disabled={busy || detail.isError}
+            onClick={() => onDetach(task.taskId)}>Gỡ</button>}
+        </li>
+      })}</ul>
+      {last > 1 && <nav className="dashboard-pagination" aria-label="Phân trang công việc trong sprint">
+        <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>Trang trước</button>
+        <span>Trang {current}/{last}</span>
+        <button type="button" disabled={current === last} onClick={() => setPage(current + 1)}>Trang sau</button>
+      </nav>}
+    </>
+  )
 }
 
 function TaskPicker({ projectId, excluded, disabled, onAttach }: {
@@ -162,11 +195,9 @@ export function SprintWorkspace({ project }: { project: ProjectDetail }) {
           {manager && selectedSprint.status !== 'Completed' && <TaskPicker key={selectedSprint.id} projectId={project.id}
             excluded={new Set(selectedSprint.tasks.map(task => task.taskId))} disabled={change.isPending}
             onAttach={taskId => change.mutate(() => attachTask(selectedSprint.id, taskId))} />}
-          <ul>{selectedSprint.tasks.map(task => <li key={task.taskId}>
-            <span>{task.taskId}</span>
-            {manager && selectedSprint.status !== 'Completed' && canDetachTask && <button type="button" disabled={change.isPending}
-              onClick={() => change.mutate(() => detachTask(selectedSprint.id, task.taskId))}>Gỡ</button>}
-          </li>)}</ul>
+          <SprintTasks key={selectedSprint.id} sprint={selectedSprint}
+            allowDetach={manager && selectedSprint.status !== 'Completed' && canDetachTask} busy={change.isPending}
+            onDetach={taskId => change.mutate(() => detachTask(selectedSprint.id, taskId))} />
           <SprintMetrics key={selectedSprint.id} sprintId={selectedSprint.id} members={project.members} />
         </article>}
       </>}
