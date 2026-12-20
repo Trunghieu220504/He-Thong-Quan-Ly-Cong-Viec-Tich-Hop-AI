@@ -15,7 +15,7 @@ internal sealed class RefreshSessionConfiguration : IEntityTypeConfiguration<Ref
         builder.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.ExpiresAtUtc).IsRequired();
-        builder.Property(x => x.RevokedAtUtc);
+        builder.Property(x => x.RevokedAtUtc).IsConcurrencyToken();
         builder.Property(x => x.ReplacedBySessionId);
         builder.HasIndex(x => x.TokenHash).IsUnique();
         builder.HasIndex(x => new { x.UserId, x.RevokedAtUtc });
