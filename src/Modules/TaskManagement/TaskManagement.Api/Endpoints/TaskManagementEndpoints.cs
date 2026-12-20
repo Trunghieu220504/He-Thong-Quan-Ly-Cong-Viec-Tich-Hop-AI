@@ -36,7 +36,6 @@ public static partial class TaskManagementEndpoints
     public static IEndpointRouteBuilder MapTaskManagementEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api").WithTags("Tasks").RequireAuthorization();
-        MapTaskAttachments(group);
 
         group.MapPost("/projects/{projectId:guid}/tasks", async (
             Guid projectId, CreateTaskRequest req, ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
@@ -151,6 +150,7 @@ public static partial class TaskManagementEndpoints
             var result = await sender.Send(new GetTaskAuditQuery(taskId, userId, page, pageSize), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToProblem(result);
         });
+        MapTaskAttachments(group);
         return app;
     }
 
