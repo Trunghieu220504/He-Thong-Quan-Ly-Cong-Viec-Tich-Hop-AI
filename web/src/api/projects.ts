@@ -2,12 +2,14 @@ import { apiClient, IS_MOCK } from './client.ts'
 import { mockService } from './mockData.ts'
 import type { AddMemberRequest, CreateProjectRequest, ProjectDetail, ProjectsListResponse } from '../types/project.ts'
 
-export async function getProjects(page = 1, pageSize = 20): Promise<ProjectsListResponse> {
+export async function getProjects(page = 1, pageSize = 20, search = ''): Promise<ProjectsListResponse> {
   if (IS_MOCK) {
-    return mockService.getProjects()
+    const response = mockService.getProjects()
+    const matches = response.items.filter(project => project.name.toLowerCase().includes(search.toLowerCase()))
+    return { items: matches.slice((page - 1) * pageSize, page * pageSize), totalCount: matches.length, page, pageSize }
   }
 
-  return apiClient<ProjectsListResponse>(`/api/projects?page=${page}&pageSize=${pageSize}`)
+  return apiClient<ProjectsListResponse>(`/api/projects?page=${page}&pageSize=${pageSize}${search ? `&search=${encodeURIComponent(search)}` : ''}`)
 }
 
 export async function getProject(id: string): Promise<ProjectDetail> {

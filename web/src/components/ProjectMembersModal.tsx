@@ -1,3 +1,4 @@
+import { ProjectSettings } from './ProjectSettings.tsx'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { addProjectMember } from '../api/projects.ts'
@@ -11,18 +12,8 @@ interface Props {
   myRole: ProjectRole
 }
 
-const PRESET_USERS = [
-  { userId: 'u-user-02', displayName: 'Trung Hiếu' },
-  { userId: 'u-user-03', displayName: 'Hải Đăng' },
-  { userId: 'u-user-04', displayName: 'Phương Thảo' },
-  { userId: 'u-user-05', displayName: 'Tuấn Anh' },
-  { userId: 'u-user-06', displayName: 'Hòa Nguyễn' },
-]
-
 export function ProjectMembersModal({ isOpen, onClose, projectId, members, myRole }: Props) {
-  const [selectedUser, setSelectedUser] = useState('')
   const [customUserId, setCustomUserId] = useState('')
-  const [customName, setCustomName] = useState('')
   const [role, setRole] = useState<ProjectRole>('Member')
   const [error, setError] = useState<string | null>(null)
 
@@ -38,9 +29,7 @@ export function ProjectMembersModal({ isOpen, onClose, projectId, members, myRol
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['project', projectId] })
-      setSelectedUser('')
       setCustomUserId('')
-      setCustomName('')
       setError(null)
     },
     onError: (err: Error) => {
@@ -54,16 +43,7 @@ export function ProjectMembersModal({ isOpen, onClose, projectId, members, myRol
     e.preventDefault()
     setError(null)
 
-    let userId = customUserId.trim()
-    let displayName = customName.trim()
-
-    if (selectedUser) {
-      const preset = PRESET_USERS.find((u) => u.userId === selectedUser)
-      if (preset) {
-        userId = preset.userId
-        displayName = preset.displayName
-      }
-    }
+    const userId = customUserId.trim()
 
     if (!userId) {
       setError('Vui lòng chọn hoặc nhập mã/tên người dùng.')
@@ -79,13 +59,13 @@ export function ProjectMembersModal({ isOpen, onClose, projectId, members, myRol
     mutation.mutate({
       userId,
       role,
-      displayName: displayName || userId,
+
     })
   }
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-content" style={{ maxWidth: '560px' }}>
+      <div className="modal-content" style={{ maxWidth: '560px', maxHeight: '90dvh', overflow: 'auto' }}>
         <div className="modal-header">
           <h2>Thành viên Dự án ({members.length})</h2>
           <button type="button" onClick={onClose} className="btn btn-secondary btn-sm">
@@ -108,31 +88,6 @@ export function ProjectMembersModal({ isOpen, onClose, projectId, members, myRol
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label" htmlFor="select-user">
-                    Chọn nhanh thành viên
-                  </label>
-                  <select
-                    id="select-user"
-                    className="form-select"
-                    value={selectedUser}
-                    onChange={(e) => {
-                      setSelectedUser(e.target.value)
-                      if (e.target.value) {
-                        setCustomUserId('')
-                        setCustomName('')
-                      }
-                    }}
-                  >
-                    <option value="">-- Chọn từ gợi ý --</option>
-                    {PRESET_USERS.map((u) => (
-                      <option key={u.userId} value={u.userId}>
-                        {u.displayName} ({u.userId})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label" htmlFor="member-role">
                     Vai trò trong dự án
                   </label>
@@ -142,43 +97,16 @@ export function ProjectMembersModal({ isOpen, onClose, projectId, members, myRol
                     value={role}
                     onChange={(e) => setRole(e.target.value as ProjectRole)}
                   >
-                    <option value="Admin">Admin (Quản trị)</option>
+                    {myRole === 'Owner' && <option value="Admin">Admin (Quản trị)</option>}
                     <option value="Member">Member (Thành viên)</option>
                     <option value="Viewer">Viewer (Quan sát)</option>
                   </select>
                 </div>
               </div>
 
-              {!selectedUser && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label" htmlFor="custom-user-id">
-                      Hoặc nhập User ID
-                    </label>
-                    <input
-                      id="custom-user-id"
-                      type="text"
-                      className="form-input"
-                      placeholder="VD: u-user-99"
-                      value={customUserId}
-                      onChange={(e) => setCustomUserId(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label" htmlFor="custom-user-name">
-                      Họ và tên
-                    </label>
-                    <input
-                      id="custom-user-name"
-                      type="text"
-                      className="form-input"
-                      placeholder="VD: Nguyễn Văn A"
-                      value={customName}
-                      onChange={(e) => setCustomName(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
+              <label className="form-group">ID tài khoản
+                <input className="form-input" required value={customUserId} onChange={e => setCustomUserId(e.target.value)} />
+              </label>
 
               <button
                 type="submit"
@@ -229,6 +157,7 @@ export function ProjectMembersModal({ isOpen, onClose, projectId, members, myRol
           </div>
         </div>
 
+        <ProjectSettings projectId={projectId} role={myRole} members={members} />
         <div className="modal-footer">
           <button type="button" onClick={onClose} className="btn btn-secondary">
             Đóng
