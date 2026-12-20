@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using TaskManagement.Application.Tasks;
+using TaskManagement.Application.Tasks.Collaboration;
 using TaskManagement.Application.Tasks.Labels;
 using static Api.Tests.WorkflowApiFactory;
 
@@ -14,7 +15,7 @@ public sealed class ProjectLabelWorkflowTests
         await using var api = new WorkflowApiFactory();
         using var owner = api.CreateClient();
         using var viewer = api.CreateClient();
-        await LoginAsync(owner, "label-owner@example.test");
+        var actor = await LoginAsync(owner, "label-owner@example.test");
         var viewerId = await LoginAsync(viewer, "label-viewer@example.test");
         var project = await CreateAsync(owner, "/api/projects", new { name = "Labels" });
         var other = await CreateAsync(owner, "/api/projects", new { name = "Other labels" });
@@ -51,5 +52,11 @@ public sealed class ProjectLabelWorkflowTests
         current = (await owner.GetFromJsonAsync<TaskDto>(taskUrl))!;
         Assert.Equal(4, current.Version);
         Assert.Empty(current.Labels!);
+
+        var audit = (await owner.GetFromJsonAsync<TaskAuditDto[]>(taskUrl + "/audit"))!;
+        var labelChanges = audit.Where(entry => entry.Action == "task.labels.changed").ToArray();
+        Assert.All(labelChanges, entry => Assert.Equal(actor, entry.ActorId));
+        Assert.Equal(new (string?, string?)[] { ("release", ""), ("urgent", "release"), ("", "urgent") },
+            labelChanges.Select(entry => (entry.BeforeValue, entry.AfterValue)));
     }
 }
