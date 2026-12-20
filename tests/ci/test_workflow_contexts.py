@@ -3,6 +3,11 @@ from pathlib import Path
 
 
 class WorkflowContextTests(unittest.TestCase):
+    def test_risk_persistence_is_in_migration_gate(self):
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        self.assertIn('--context RiskAiDbContext', workflow)
+        self.assertIn('--project src/Modules/RiskAI/RiskAI.Infrastructure', workflow)
+
     def test_model_paths_are_initialized_at_step_runtime(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/ci.yml').read_text(encoding='utf-8')
         self.assertNotIn('${{ runner.temp }}', workflow)

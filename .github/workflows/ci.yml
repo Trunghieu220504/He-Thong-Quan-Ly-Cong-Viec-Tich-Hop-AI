@@ -104,6 +104,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+      - name: Check RiskAI pending model changes
+        run: >-
+          dotnet ef migrations has-pending-model-changes
+          --project src/Modules/RiskAI/RiskAI.Infrastructure
+          --startup-project src/Host/ProjectManagementAI.Api
+          --context RiskAiDbContext
+
       - name: Run all .NET tests
         if: ${{ !cancelled() }}
         run: dotnet test ProjectManagementAI.slnx -c Release --no-restore
