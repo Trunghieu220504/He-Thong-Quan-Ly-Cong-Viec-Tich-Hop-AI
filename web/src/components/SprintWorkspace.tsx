@@ -17,8 +17,8 @@ function SprintMetrics({ sprintId, members }: { sprintId: string; members: Proje
   const total = Math.max(1, ...(history.data?.points.map(point => point.total) ?? []))
   return (
     <div>
-      <h3>Workload theo thành viên</h3>
-      {workload.isLoading && <p role="status">Đang tải workload…</p>}
+      <h3>Khối lượng công việc theo thành viên</h3>
+      {workload.isLoading && <p role="status">Đang tải khối lượng công việc…</p>}
       {workload.isError && <p role="alert">{workload.error.message} <button type="button" onClick={() => void workload.refetch()}>Thử lại</button></p>}
       {workload.data?.assignees.length === 0 && <p>Sprint chưa có công việc.</p>}
       <ul>{workload.data?.assignees.map(row => <li key={row.assigneeId ?? 'unassigned'}>
@@ -26,7 +26,7 @@ function SprintMetrics({ sprintId, members }: { sprintId: string; members: Proje
         {row.workItemsWithUnknownHours > 0 && ` · ${row.workItemsWithUnknownHours} việc thiếu ước lượng`}
       </li>)}</ul>
 
-      <h3>Burndown theo ngày</h3>
+      <h3>Burndown · Công việc còn lại theo ngày</h3>
       <label className="form-group">Xem đến thời điểm ({zone})
         <input className="form-input" type="datetime-local" max={localDateTime()} onChange={event => {
           setAsOf(event.target.value ? new Date(event.target.value).toISOString() : '')
@@ -198,7 +198,10 @@ export function SprintWorkspace({ project }: { project: ProjectDetail }) {
           <SprintTasks key={selectedSprint.id} sprint={selectedSprint}
             allowDetach={manager && selectedSprint.status !== 'Completed' && canDetachTask} busy={change.isPending}
             onDetach={taskId => change.mutate(() => detachTask(selectedSprint.id, taskId))} />
-          <SprintMetrics key={selectedSprint.id} sprintId={selectedSprint.id} members={project.members} />
+          <details key={selectedSprint.id} open>
+            <summary>Khối lượng công việc và burndown</summary>
+            <SprintMetrics sprintId={selectedSprint.id} members={project.members} />
+          </details>
         </article>}
       </>}
     </section>
