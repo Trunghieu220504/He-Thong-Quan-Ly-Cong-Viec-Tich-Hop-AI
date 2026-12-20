@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { login, register } from '../api/auth.ts'
 import { ApiError, IS_MOCK } from '../api/client.ts'
 import { useAuthStore } from '../stores/authStore.ts'
@@ -9,9 +9,9 @@ export function LoginPage() {
   const navigate = useNavigate()
 
   const [isRegisterTab, setIsRegisterTab] = useState(false)
-  const [email, setEmail] = useState('baoanh@example.com')
-  const [password, setPassword] = useState('Password123!')
-  const [displayName, setDisplayName] = useState('Bảo Anh')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [displayName, setDisplayName] = useState('')
 
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -38,7 +38,7 @@ export function LoginPage() {
         setSuccessMsg('Đăng ký tài khoản thành công! Đang tự động đăng nhập...')
         // Tự động login sau khi đăng ký
         const tokens = await login({ email, password })
-        setAuth(tokens, { id: '', email, displayName })
+        setAuth(tokens)
         navigate('/projects')
       } else {
         const tokens = await login({ email, password })
@@ -186,6 +186,7 @@ export function LoginPage() {
             {loading ? 'Đang xử lý...' : isRegisterTab ? 'Đăng ký tài khoản' : 'Đăng nhập vào hệ thống'}
           </button>
 
+          {!IS_MOCK && !isRegisterTab && <p><Link to="/forgot-password">Quên mật khẩu?</Link></p>}
           {IS_MOCK && <div style={{ marginTop: '16px', textAlign: 'center', borderTop: '1px solid var(--border)', paddingTop: '16px' }}>
             <button
               type="button"

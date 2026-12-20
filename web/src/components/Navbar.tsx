@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { IS_MOCK } from '../api/client.ts'
+import { apiClient, IS_MOCK } from '../api/client.ts'
 import { useAuthStore } from '../stores/authStore.ts'
 import {
   AppLogoIcon,
@@ -21,10 +21,15 @@ export function Navbar({ onOpenCreateTask }: Props) {
   const navigate = useNavigate()
   const [showProfileMenu, setShowProfileMenu] = useState(false)
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const token = useAuthStore.getState().tokens?.refreshToken
+    const revocation = token && !IS_MOCK ? apiClient('/api/auth/logout', {
+      method: 'POST', body: JSON.stringify({ refreshToken: token }),
+    }) : null
     logout()
     setShowProfileMenu(false)
-    navigate('/login')
+    navigate('/login', { replace: true })
+    try { await revocation } catch { window.alert('Đã đăng xuất trên thiết bị. Máy chủ chưa xác nhận thu hồi phiên.') }
   }
 
   const handleCreateClick = () => {
