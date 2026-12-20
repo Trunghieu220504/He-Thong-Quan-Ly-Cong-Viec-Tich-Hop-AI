@@ -21,6 +21,9 @@ public sealed class GetProjectDashboardQueryHandler(IProjectsModuleApi projects,
         if (await projects.GetMemberRoleAsync(request.ProjectId, request.UserId, ct) is null)
             return Result<ProjectDashboardDto>.Forbidden("Bạn không phải thành viên của dự án này.");
         var now = clock.GetUtcNow();
+        if (!await projects.IsProjectActiveAsync(request.ProjectId, ct))
+            return Result<ProjectDashboardDto>.Success(new(request.ProjectId, now, new(0, 0, 0, 0, 0, 0), [], null));
+
         var stats = await tasks.GetProjectStatsAsync(request.ProjectId, now.UtcDateTime, ct);
         var assignees = new List<DashboardAssignee>();
         var assigneeIds = stats.ByAssignee.Select(row => row.AssigneeId)

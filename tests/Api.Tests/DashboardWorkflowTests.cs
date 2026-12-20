@@ -13,6 +13,27 @@ namespace Api.Tests;
 public sealed class DashboardWorkflowTests
 {
     [Fact]
+    public async Task Archived_project_retains_tasks_and_clears_current_dashboard_totals()
+    {
+        await using var api = new WorkflowApiFactory();
+        using var owner = api.CreateClient();
+        await LoginAsync(owner, "archived-dashboard@example.test");
+        var project = await CreateAsync(owner, "/api/projects", new { name = "Archive dashboard" });
+        var path = $"/api/projects/{project}";
+        var task = await CreateAsync(owner, path + "/tasks", new { title = "Retained task", priority = "Low" });
+        var before = (await owner.GetFromJsonAsync<ProjectDashboardDto>(path + "/dashboard"))!;
+        Assert.Equal(1, before.Tasks.Total);
+        using var archive = await owner.DeleteAsync(path);
+        Assert.Equal(HttpStatusCode.NoContent, archive.StatusCode);
+        var after = (await owner.GetFromJsonAsync<ProjectDashboardDto>(path + "/dashboard"))!;
+        Assert.Equal(new DashboardTaskCounts(0, 0, 0, 0, 0, 0), after.Tasks);
+        Assert.Empty(after.ByAssignee);
+        Assert.Null(after.ActiveSprint);
+        using var retained = await owner.GetAsync($"/api/tasks/{task}");
+        Assert.Equal(HttpStatusCode.OK, retained.StatusCode);
+    }
+
+    [Fact]
     public async Task DashboardAgreesWithEveryTaskPageAndSprintAfterSoftDelete()
     {
         await using var api = new WorkflowApiFactory();

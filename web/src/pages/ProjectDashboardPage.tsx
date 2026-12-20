@@ -4,8 +4,8 @@ import { Link, useParams } from 'react-router-dom'
 import { ApiError, IS_MOCK } from '../api/client.ts'
 import { getProjectDashboard } from '../api/dashboard.ts'
 import { getProject, getProjects } from '../api/projects.ts'
-import { SprintWorkspace } from '../components/SprintWorkspace'
 import { ProjectDashboard } from '../components/ProjectDashboard.tsx'
+import { SprintWorkspace } from '../components/SprintWorkspace.tsx'
 
 export function DashboardError({ error, retry }: { error: unknown; retry: () => void }) {
   const title = error instanceof ApiError && error.status === 403
@@ -74,10 +74,10 @@ function ProjectReport({ projectId }: { projectId: string }) {
           <button type="button" className="primary-accent-btn" disabled={dashboard.isFetching || project.isFetching} onClick={() => { void dashboard.refetch(); void project.refetch() }}>Làm mới</button>
         </div>
       </header>
-      {project.data && !IS_MOCK && <SprintWorkspace project={project.data} />}
       {error ? <DashboardError error={error} retry={() => { void dashboard.refetch(); void project.refetch() }} />
         : dashboard.isLoading || project.isLoading ? <p role="status">Đang tải báo cáo dự án...</p>
           : dashboard.data && <ProjectDashboard data={dashboard.data} />}
+      {!IS_MOCK && !project.isError && project.data && <SprintWorkspace key={project.data.id} project={project.data} />}
     </div>
   )
 }
