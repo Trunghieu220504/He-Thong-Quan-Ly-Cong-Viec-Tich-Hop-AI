@@ -14,6 +14,7 @@ const transport = vi.hoisted(() => ({
   start: vi.fn<() => Promise<void>>(),
   stop: vi.fn(async () => {}),
   handlers: [] as Array<(dto: NotificationDto) => void>,
+  reconnectHandlers: [] as Array<() => void>,
   token: undefined as (() => Promise<string>) | undefined,
 }))
 
@@ -28,7 +29,8 @@ vi.mock('@microsoft/signalr', async (original) => ({
     withAutomaticReconnect() { return this }
     build() {
       return {
-        start: transport.start, stop: transport.stop, onreconnected: vi.fn(),
+        start: transport.start, stop: transport.stop,
+        onreconnected(callback: () => void) { transport.reconnectHandlers.push(callback) },
         on(event: string, callback: (dto: NotificationDto) => void) {
           expect(event).toBe('notificationReceived')
           transport.handlers.push(callback)
@@ -63,6 +65,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   transport.handlers.length = 0
+  transport.reconnectHandlers.length = 0
   transport.start.mockReset().mockResolvedValue(undefined)
   vi.spyOn(toast, 'success').mockReturnValue('toast')
   useAuthStore.getState().setAuth(tokens)
@@ -118,6 +121,20 @@ it('refreshes after a 401 negotiation and uses the new token for the retry', asy
   expect(usedTokens).toEqual(['initial', 'renewed'])
   expect(fetch).toHaveBeenCalledOnce()
   expect(fetch.mock.calls[0][0]).toMatch(/\/api\/auth\/refresh$/)
+})
+
+it('reloads persisted notifications immediately after reconnecting', async () => {
+  await mount()
+  vi.mocked(getNotifications).mockResolvedValue({ items: [{ ...item, id: 'missed' }, item], unreadCount: 2 })
+
+  await act(async () => {
+    transport.reconnectHandlers[0]()
+    await vi.advanceTimersByTimeAsync(1)
+  })
+
+  expect(getNotifications).toHaveBeenCalledTimes(2)
+  expect(host.textContent).toBe('2/missed,old')
+  expect(toast.success).toHaveBeenCalledOnce()
 })
 
 it('stops the old connection and isolates notification history when the session changes', async () => {

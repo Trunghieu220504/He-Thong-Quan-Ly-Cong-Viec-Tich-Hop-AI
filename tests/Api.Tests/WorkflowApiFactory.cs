@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Notifications.Infrastructure.Persistence;
 using Projects.Infrastructure.Persistence;
+using RiskAI.Infrastructure.Persistence;
 using Sprints.Infrastructure.Persistence;
 using TaskManagement.Infrastructure.Persistence;
 
@@ -22,12 +23,14 @@ internal class WorkflowApiFactory : WebApplicationFactory<Program>
     private readonly List<SqliteConnection> _connections = [];
     private readonly string? _postgres = CreateTestConnectionString();
     private readonly Uri? _aiService;
+    private readonly int? _smtpPort;
     public bool UsesPostgres => _postgres is not null;
     public string? MailHogUrl { get; } = Environment.GetEnvironmentVariable("WORKFLOW_TEST_MAILHOG_URL");
 
-    public WorkflowApiFactory(Uri? aiService = null)
+    public WorkflowApiFactory(Uri? aiService = null, int? smtpPort = null)
     {
         _aiService = aiService;
+        _smtpPort = smtpPort;
         UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
     }
 
@@ -42,8 +45,10 @@ internal class WorkflowApiFactory : WebApplicationFactory<Program>
             ["Outbox:Processor:Enabled"] = "false",
             ["Outbox:Processor:RetryDelay"] = "00:00:00",
             ["TaskDeadlineScan:Enabled"] = "false",
+            ["NotificationDelivery:Enabled"] = "false",
+            ["NotificationDelivery:InitialRetryDelay"] = "00:00:00.001",
             ["Smtp:Host"] = "127.0.0.1",
-            ["Smtp:Port"] = Environment.GetEnvironmentVariable("WORKFLOW_TEST_SMTP_PORT") ?? "1"
+            ["Smtp:Port"] = _smtpPort?.ToString() ?? Environment.GetEnvironmentVariable("WORKFLOW_TEST_SMTP_PORT") ?? "1"
         };
         if (_aiService is not null)
         {
@@ -68,6 +73,13 @@ internal class WorkflowApiFactory : WebApplicationFactory<Program>
             RegisterSqlite<TaskManagementDbContext>(services, options => new TaskManagementDbContext(options));
             RegisterSqlite<SprintsDbContext>(services, options => new SprintsDbContext(options));
             RegisterSqlite<NotificationsDbContext>(services, options => new NotificationsDbContext(options));
+            var riskConnection = new SqliteConnection("Data Source=:memory:");
+            _connections.Add(riskConnection);
+            riskConnection.Open();
+            var riskOptions = new DbContextOptionsBuilder<RiskAiDbContext>().UseSqlite(riskConnection).Options;
+            using var risk = new RiskAiDbContext(riskOptions);
+            risk.Database.EnsureCreated();
+            services.AddSingleton<IDbContextFactory<RiskAiDbContext>>(new RiskContextFactory(riskOptions));
         });
     }
 
@@ -132,6 +144,11 @@ internal class WorkflowApiFactory : WebApplicationFactory<Program>
             await using var db = new TaskManagementDbContext(options);
             await db.Database.EnsureDeletedAsync();
         }
+    }
+
+    private sealed class RiskContextFactory(DbContextOptions<RiskAiDbContext> options) : IDbContextFactory<RiskAiDbContext>
+    {
+        public RiskAiDbContext CreateDbContext() => new(options);
     }
 
     private sealed record EntityId(Guid Id);

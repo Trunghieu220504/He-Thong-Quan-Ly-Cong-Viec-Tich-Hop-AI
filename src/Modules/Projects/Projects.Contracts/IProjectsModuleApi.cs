@@ -12,4 +12,7 @@ public interface IProjectsModuleApi
     /// <summary>Archived projects retain their membership and history but cannot be changed or evaluated.</summary>
     Task<bool> IsProjectActiveAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         ProjectExistsAsync(projectId, cancellationToken);
+
+    Task<IReadOnlyList<Guid>> GetProjectManagerIdsAsync(Guid projectId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
 }

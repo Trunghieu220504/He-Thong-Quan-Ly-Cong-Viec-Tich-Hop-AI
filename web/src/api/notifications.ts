@@ -6,6 +6,7 @@ const notificationTypes: Record<string, NotificationType> = {
   TaskAssigned: 'task_assigned',
   TaskStatusChanged: 'status_changed',
   TaskDueSoon: 'task_due_soon',
+  TaskHighRisk: 'risk_alert',
   task_assigned: 'task_assigned',
   status_changed: 'status_changed',
   risk_alert: 'risk_alert',
