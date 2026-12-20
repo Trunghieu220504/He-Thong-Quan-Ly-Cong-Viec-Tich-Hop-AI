@@ -168,3 +168,13 @@ describe('API modules', () => {
     await expect(getTaskRisk('task-1')).resolves.toBeNull()
   })
 })
+
+it('downloads authenticated report bytes without JSON parsing', async () => {
+  const bytes = new Blob(['report'], {type:'text/csv'})
+  const blob = vi.fn().mockResolvedValue(bytes)
+  const json = vi.fn()
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ok:true,status:200,blob,json}))
+  await expect(apiClient('/api/projects/p/reports/weekly?format=csv', {}, false, 'blob')).resolves.toBe(bytes)
+  expect(blob).toHaveBeenCalledOnce()
+  expect(json).not.toHaveBeenCalled()
+})

@@ -49,6 +49,8 @@ function DashboardProjectPicker() {
   )
 }
 
+import { WeeklyExport } from '../components/WeeklyExport'
+
 function ProjectReport({ projectId }: { projectId: string }) {
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => getProject(projectId), retry: false })
   const dashboard = useQuery({
@@ -73,6 +75,7 @@ function ProjectReport({ projectId }: { projectId: string }) {
           <button type="button" className="primary-accent-btn" disabled={dashboard.isFetching || project.isFetching} onClick={() => { void dashboard.refetch(); void project.refetch() }}>Làm mới</button>
         </div>
       </header>
+      {project.data && !IS_MOCK && <WeeklyExport projectId={projectId} />}
       {error ? <DashboardError error={error} retry={() => { void dashboard.refetch(); void project.refetch() }} />
         : dashboard.isLoading || project.isLoading ? <p role="status">Đang tải báo cáo dự án...</p>
           : dashboard.data && <ProjectDashboard data={dashboard.data} />}
