@@ -4,12 +4,14 @@ using Npgsql;
 using Projects.Contracts;
 using TaskManagement.Contracts;
 using TaskManagement.Contracts.Events;
+using TaskManagement.Domain.Entities;
 using TaskManagement.Infrastructure.Persistence;
 using DomainStatus = TaskManagement.Domain.Enums.ProjectTaskStatus;
 
 namespace TaskManagement.Infrastructure;
 
-internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleApi? projects = null) : ITaskModuleApi
+internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleApi? projects = null)
+    : ITaskModuleApi, ITaskRiskSnapshotApi
 {
     public async Task<ProjectTaskStats> GetProjectStatsAsync(
         Guid projectId, DateTime utcNow, CancellationToken cancellationToken = default)
@@ -38,10 +40,18 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
     public async Task<TaskSummary?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
         var task = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
-        return task is null
-            ? null
-            : new TaskSummary(task.Id, task.ProjectId, ToContract(task.Status), task.DueDate, task.AssigneeId,
-                task.EstimatedHours, task.ProgressPercent, task.Version, task.Title);
+        return task is null ? null : ToSummary(task);
+    }
+
+    public async Task<IReadOnlyList<TaskSummary>> ReadCandidatesAsync(
+        Guid? afterTaskId, DateTime utcNow, int limit, CancellationToken cancellationToken = default)
+    {
+        var query = db.Tasks.AsNoTracking().Where(task => task.Status != DomainStatus.Done && task.DueDate > utcNow);
+        if (afterTaskId is { } after)
+            query = query.Where(task => task.Id.CompareTo(after) > 0);
+
+        var rows = await query.OrderBy(task => task.Id).Take(limit).ToListAsync(cancellationToken);
+        return rows.ConvertAll(ToSummary);
     }
 
     public async Task<TaskStatusCounts> CountByStatusAsync(
@@ -67,8 +77,7 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
     public async Task<IReadOnlyList<TaskSummary>> GetProjectTasksAsync(Guid projectId, CancellationToken cancellationToken = default)
     {
         var tasks = await db.Tasks.AsNoTracking().Where(t => t.ProjectId == projectId).OrderBy(t => t.Id).ToListAsync(cancellationToken);
-        return tasks.Select(t => new TaskSummary(t.Id, t.ProjectId, ToContract(t.Status), t.DueDate,
-            t.AssigneeId, t.EstimatedHours, t.ProgressPercent, t.Version, t.Title)).ToArray();
+        return tasks.ConvertAll(ToSummary);
     }
 
     public Task<bool> HasAssignedTasksAsync(Guid projectId, Guid assigneeId, CancellationToken cancellationToken = default) =>
@@ -129,6 +138,10 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
 
         return queued;
     }
+
+    private static TaskSummary ToSummary(ProjectTask task) =>
+        new(task.Id, task.ProjectId, ToContract(task.Status), task.DueDate, task.AssigneeId,
+            task.EstimatedHours, task.ProgressPercent, task.Version, task.Title);
 
     private static ProjectTaskStatus ToContract(DomainStatus status) => status switch
     {

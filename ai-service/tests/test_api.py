@@ -102,6 +102,7 @@ def test_deployment_requires_verified_artifact_and_can_load_after_recovery(monke
     monkeypatch.setenv("MODEL_SHA256", sha256(target.read_bytes()).hexdigest())
     assert client.get("/health/ready").status_code == 200
     assert client.get("/model-info").json()["data_source"] == "test_fixture"
+    assert client.post("/predict-delay", json={}).json()["approved_for_alerts"] is True
 
     restarted = ModelStore(target)
     assert restarted.get().version == store.get().version

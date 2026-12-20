@@ -21,4 +21,5 @@ public sealed record RiskAiResult(
     IReadOnlyList<RiskFactor>? TopFactors = null,
     string? ModelVersion = null,
     string? DataSource = null,
-    DateTimeOffset? PredictedAtUtc = null);
+    DateTimeOffset? PredictedAtUtc = null,
+    bool ApprovedForAlerts = false);

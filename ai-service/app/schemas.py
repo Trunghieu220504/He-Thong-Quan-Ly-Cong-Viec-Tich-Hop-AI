@@ -27,5 +27,6 @@ class PredictDelayResponse(BaseModel):
     probability: float = Field(ge=0, le=1, description="Xác suất mô hình gán cho mức rủi ro trả về")
     model_version: str = Field(description="Phiên bản mô hình")
     data_source: str
+    approved_for_alerts: bool
     predicted_at_utc: datetime
     top_factors: list[RiskFactor] = Field(default_factory=list)
