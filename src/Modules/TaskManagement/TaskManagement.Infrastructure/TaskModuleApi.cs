@@ -88,7 +88,8 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
         var through = utcNow.AddHours(24);
         var day = DateOnly.FromDateTime(utcNow);
         var candidates = await db.Tasks.AsNoTracking()
-            .Where(t => t.Status != DomainStatus.Done && t.DueDate >= utcNow && t.DueDate <= through)
+            .Where(t => t.AssigneeId != null && t.Status != DomainStatus.Done &&
+                t.DueDate >= utcNow && t.DueDate <= through)
             .Where(t => !db.DeadlineReminders.Any(r => r.TaskId == t.Id && r.ReminderDate == day))
             .Select(t => new { t.Id, t.ProjectId, t.Title, t.AssigneeId, DueDate = t.DueDate!.Value })
             .ToListAsync(cancellationToken);
