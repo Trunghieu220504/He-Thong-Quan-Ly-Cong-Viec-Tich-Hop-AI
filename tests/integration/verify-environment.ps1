@@ -101,6 +101,12 @@ with smtplib.SMTP('mailhog', 1025, timeout=5) as smtp:
     smtp.send_message(message)
 '@
     Invoke-Compose exec -T ai-service python -c $python
+    # Persist only checks completed above, never a placeholder acceptance pass.
+    New-Item -ItemType Directory -Force $ReportDirectory | Out-Null
+    @(
+        @{case='authenticated-object-write-read';owner='Integration @Xuanhoa1310';status='passed'},
+        @{case='anonymous-object-access-denied';owner='Integration @Xuanhoa1310';status='passed'}
+    ) | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $ReportDirectory 'storage-privacy.json') -Encoding utf8
     $mailBinding = Invoke-Compose port mailhog 8025
     $mail = Invoke-RestMethod ('http://' + ($mailBinding | Select-Object -Last 1).Trim() + '/api/v2/messages')
     if ($mail.total -lt 1) { throw 'SMTP probe was not captured.' }

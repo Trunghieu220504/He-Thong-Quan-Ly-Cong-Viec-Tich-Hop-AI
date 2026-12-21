@@ -27,6 +27,7 @@ public class UpdateTaskTests
         public bool Saved { get; private set; }
         public Task<ProjectTask?> GetByIdAsync(Guid id, CancellationToken ct = default) => Task.FromResult<ProjectTask?>(Row);
         public Task<int> SaveChangesAsync(CancellationToken ct = default) { Saved = true; return Task.FromResult(1); }
+        public void AddAuditEntry(TaskAuditEntry entry) { }
         public Task<string?> GetMemberRoleAsync(Guid id, Guid user, CancellationToken ct = default) => Task.FromResult(role);
         public Task<bool> ProjectExistsAsync(Guid id, CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> UserExistsAsync(Guid id, CancellationToken ct = default) => Task.FromResult(true);

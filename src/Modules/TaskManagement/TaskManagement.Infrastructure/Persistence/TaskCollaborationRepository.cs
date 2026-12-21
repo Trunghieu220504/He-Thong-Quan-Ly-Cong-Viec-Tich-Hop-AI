@@ -22,7 +22,7 @@ internal sealed class TaskCollaborationRepository(TaskManagementDbContext db) : 
         db.Comments.CountAsync(x => x.TaskId == taskId && !x.IsDeleted, cancellationToken);
 
     public void Add(TaskComment comment) => db.Comments.Add(comment);
-    public void Add(TaskAuditEntry entry) => db.AuditEntries.Add(entry);
+    public void Add(TaskAuditEntry entry) => db.AddAuditEntry(entry);
 
     public async Task<IReadOnlyList<TaskAuditEntry>> GetAuditAsync(Guid taskId, int page, int pageSize, CancellationToken cancellationToken = default) =>
         await db.AuditEntries.AsNoTracking()

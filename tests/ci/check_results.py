@@ -14,6 +14,29 @@ REQUIRED_JSON_CASES = {
     'storage-privacy.json': {'authenticated-object-write-read', 'anonymous-object-access-denied'},
 }
 
+TRX_NAMESPACE = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+
+
+def trx_cases(root):
+    if root.tag != '{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}TestRun':
+        raise ValueError('Unrecognized TRX report')
+    summary = root.find('t:ResultSummary', TRX_NAMESPACE)
+    counters = root.find('t:ResultSummary/t:Counters', TRX_NAMESPACE)
+    cases = root.findall('t:Results/t:UnitTestResult', TRX_NAMESPACE)
+    if summary is None or summary.get('outcome') != 'Completed' or counters is None or not cases:
+        raise ValueError('TRX run did not complete with executed test cases')
+    if any(case.get('outcome') != 'Passed' or not case.get('testName') for case in cases):
+        raise ValueError('TRX contains failed, skipped or unexecuted cases')
+    if any(int(counters.get(key, '-1')) != len(cases) for key in ('total', 'executed', 'passed')):
+        raise ValueError('TRX execution counters do not match the passing cases')
+    for key, value in counters.attrib.items():
+        if key not in ('total', 'executed', 'passed') and int(value) != 0:
+            raise ValueError(f'TRX contains non-passing counter: {key}')
+    names = [case.get('testName') for case in cases]
+    if len(set(names)) != len(names):
+        raise ValueError('TRX acceptance names must be unique')
+    return set(names)
+
 
 def check_report(path):
     path = Path(path)
@@ -37,6 +60,8 @@ def check_report(path):
             raise ValueError(f"Required acceptance cases are absent: {path}")
         return len(results)
     root = ET.parse(path).getroot()
+    if path.suffix == '.trx':
+        return len(trx_cases(root))
     cases = list(root.iter("testcase"))
     if not cases:
         raise ValueError(f"Required report has no test cases: {path}")

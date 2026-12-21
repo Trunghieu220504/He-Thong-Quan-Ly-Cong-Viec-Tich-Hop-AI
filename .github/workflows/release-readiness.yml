@@ -64,7 +64,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ inputs.ci_run_id }}
-          name: integration-acceptance-results
+          name: release-evidence-results
           path: artifacts/release-ci
       - name: Require the owner-supplied model and safe manifest location
         shell: pwsh

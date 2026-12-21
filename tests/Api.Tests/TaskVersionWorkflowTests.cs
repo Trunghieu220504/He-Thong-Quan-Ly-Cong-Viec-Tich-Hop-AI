@@ -92,6 +92,37 @@ public sealed class TaskVersionWorkflowTests
         Assert.Equal(1, await db.OutboxMessages.CountAsync(m => m.EventType == typeof(TaskStatusChangedIntegrationEvent).FullName));
     }
 
+    [PostgresFact]
+    public async Task Concurrent_edit_and_delete_keep_audit_outbox_and_current_task_consistent()
+    {
+        await using var api = new WorkflowApiFactory();
+        using var owner = api.CreateClient();
+        await LoginAsync(owner, "edit-delete@example.test");
+        var project = await CreateAsync(owner, "/api/projects", new { name = "Edit and delete" });
+        var task = await CreateAsync(owner, $"/api/projects/{project}/tasks", new { title = "Before", priority = "Low" });
+        var url = $"/api/tasks/{task}";
+        var requests = await Task.WhenAll(owner.PatchAsJsonAsync(url + "/status", new { status = "InProgress", version = 1 }),
+            owner.DeleteAsync(url));
+        using var update = requests[0];
+        using var delete = requests[1];
+        Assert.Contains(update.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict, HttpStatusCode.NotFound });
+        Assert.Contains(delete.StatusCode, new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict });
+        Assert.True(update.IsSuccessStatusCode || delete.IsSuccessStatusCode);
+
+        using var current = await owner.GetAsync(url);
+        Assert.Equal(delete.IsSuccessStatusCode ? HttpStatusCode.NotFound : HttpStatusCode.OK, current.StatusCode);
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TaskManagementDbContext>();
+        Assert.Equal(update.IsSuccessStatusCode ? 1 : 0,
+            await db.OutboxMessages.CountAsync(row => row.EventType == typeof(TaskStatusChangedIntegrationEvent).FullName));
+        Assert.Equal(delete.IsSuccessStatusCode ? 1 : 0,
+            await db.OutboxMessages.CountAsync(row => row.EventType == typeof(TaskDeletedIntegrationEvent).FullName));
+        Assert.Equal(update.IsSuccessStatusCode ? 1 : 0,
+            await db.AuditEntries.CountAsync(row => row.TaskId == task && row.Action == "task.status.changed"));
+        Assert.Equal(delete.IsSuccessStatusCode ? 1 : 0,
+            await db.AuditEntries.CountAsync(row => row.TaskId == task && row.Action == "task.deleted"));
+    }
+
     private static Task<HttpResponseMessage> MutateAsync(HttpClient client, string operation, Guid taskId, int? version)
     {
         var body = new Dictionary<string, object?>();

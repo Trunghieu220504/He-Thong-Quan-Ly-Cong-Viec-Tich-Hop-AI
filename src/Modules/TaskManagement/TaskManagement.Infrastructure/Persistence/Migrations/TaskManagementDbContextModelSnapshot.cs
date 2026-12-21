@@ -62,6 +62,31 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", "tasks");
                 });
 
+            modelBuilder.Entity("TaskManagement.Domain.Entities.ProjectLabel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("project_labels", "tasks");
+                });
+
             modelBuilder.Entity("TaskManagement.Domain.Entities.ProjectTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -158,6 +183,49 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("tasks", "tasks");
                 });
 
+            modelBuilder.Entity("TaskManagement.Domain.Entities.TaskAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("character varying(180)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("State")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("State", "CreatedAtUtc");
+
+                    b.HasIndex("TaskId", "State", "CreatedAtUtc", "Id");
+
+                    b.ToTable("task_attachments", "tasks");
+                });
+
             modelBuilder.Entity("TaskManagement.Domain.Entities.TaskAuditEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -240,12 +308,72 @@ namespace TaskManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("task_deadline_reminders", "tasks");
                 });
 
+            modelBuilder.Entity("TaskManagement.Infrastructure.Persistence.TaskHistoryRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssigneeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DueDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("EstimatedHours")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ParentTaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ProgressPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "RecordedAtUtc", "TaskId", "Version");
+
+                    b.ToTable("task_history", "tasks");
+                });
+
             modelBuilder.Entity("TaskManagement.Domain.Entities.ProjectTask", b =>
                 {
                     b.HasOne("TaskManagement.Domain.Entities.ProjectTask", null)
                         .WithMany()
                         .HasForeignKey("ParentTaskId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("TaskManagement.Domain.Entities.TaskAttachment", b =>
+                {
+                    b.HasOne("TaskManagement.Domain.Entities.ProjectTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

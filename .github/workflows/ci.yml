@@ -38,6 +38,7 @@ jobs:
         image: mailhog/mailhog:v1.0.1
         ports: ['1025:1025', '8025:8025']
     env:
+      WORKFLOW_REQUIRE_POSTGRES: 'true'
       WORKFLOW_TEST_POSTGRES: Host=localhost;Port=5432;Database=workflow_tests;Username=workflow_tests;Password=disposable-ci-postgres-only
       WORKFLOW_TEST_MAILHOG_URL: http://localhost:8025
       WORKFLOW_TEST_SMTP_HOST: localhost
@@ -114,6 +115,17 @@ jobs:
       - name: Run all .NET tests
         if: ${{ !cancelled() }}
         run: dotnet test ProjectManagementAI.slnx -c Release --no-restore
+
+      - name: Record PostgreSQL HTTP acceptance results
+        if: ${{ !cancelled() && success() }}
+        run: >-
+          dotnet test tests/Api.Tests/Api.Tests.csproj -c Release --no-build
+          --logger "trx;LogFileName=api-postgres.trx" --results-directory artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: postgres-api-acceptance-results
+          path: artifacts/api-postgres.trx
 
       - name: Validate Docker Compose
         if: ${{ !cancelled() }}
@@ -256,9 +268,26 @@ jobs:
 
   acceptance-coverage:
     name: Required business acceptance coverage
+    needs: [backend, integration-acceptance]
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        id: acceptance-reports
+        continue-on-error: true
+        with:
+          name: integration-acceptance-results
+          path: artifacts
+      - uses: actions/download-artifact@v4
+        id: postgres-reports
+        continue-on-error: true
+        with:
+          name: postgres-api-acceptance-results
+          path: artifacts
       - name: Report missing cases with module owner and reproduction
         shell: pwsh
         run: |
@@ -267,7 +296,7 @@ jobs:
         if: always()
         with:
           name: acceptance-gaps
-          path: artifacts/acceptance-gaps.json
+          path: artifacts/coverage-results.json
           if-no-files-found: error
 
   integration-acceptance:
@@ -300,17 +329,11 @@ jobs:
         run: |
           echo "MODEL_FILE=$RUNNER_TEMP/risk_model.joblib" >> "$GITHUB_ENV"
           echo "MODEL_PATH=$RUNNER_TEMP/risk_model.joblib" >> "$GITHUB_ENV"
+      - name: Generate missing credentials for this disposable stack only
+        run: python tests/ci/disposable_credentials.py
       - name: Require PMS-235 dependencies (no training or mock fallback)
-        shell: pwsh
-        run: |
-          foreach ($key in @('MODEL_URL','MODEL_VERSION','MODEL_SHA256','PREVIOUS_API_IMAGE','POSTGRES_PASSWORD','JWT_SECRET_KEY','STORAGE_ACCESS_KEY','STORAGE_SECRET_KEY','INTEGRATION_SEED_PASSWORD')) {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) {
-              throw "PMS-235 prerequisite missing: $key. Acceptance cannot be green."
-            }
-          }
-          if ($env:MODEL_SHA256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Owner-supplied SHA256 must contain 64 hex characters.' }
-          if (([Uri]$env:MODEL_URL).Scheme -ne 'https') { throw 'Owner-supplied artifact URL must use HTTPS.' }
-          if ($env:PREVIOUS_API_IMAGE -notmatch '@sha256:[a-fA-F0-9]{64}$') { throw 'Previous API image must be pinned by digest.' }
+        id: prerequisites
+        run: python tests/ci/integration_prerequisites.py
       - name: Download and verify the owner-supplied model
         shell: bash
         run: |
@@ -332,7 +355,7 @@ jobs:
         run: |
           ./tests/integration/verify-environment.ps1 -EnvFile infra/docker/.env.integration.example -PreviousApiImage $env:PREVIOUS_API_IMAGE -Acceptance -BrowserE2E -ProductChain
       - name: Reject absent, zero-test or skipped mandatory results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.prerequisites.outcome == 'success' }}
         run: python tests/ci/check_results.py artifacts/ai-supplied.xml artifacts/browser-e2e.xml artifacts/management-resilience.json
       - uses: actions/upload-artifact@v4
         if: always()
@@ -347,6 +370,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       JOB_RESULTS: ${{ toJSON(needs) }}
+      CANDIDATE_MANIFEST: ${{ vars.RELEASE_CANDIDATE_MANIFEST }}
+      APPROVAL_FILE: ${{ vars.RELEASE_APPROVAL_FILE }}
     steps:
       - name: Reject failed, skipped or cancelled prerequisites
         shell: pwsh
@@ -358,3 +383,31 @@ jobs:
             }
           }
           if (@($jobs.Values | Where-Object result -ne 'success').Count) { exit 1 }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve acceptance reports from this run
+        uses: actions/download-artifact@v4
+        with:
+          name: integration-acceptance-results
+          path: artifacts
+      - name: Retrieve approved model for evidence validation
+        if: github.ref == 'refs/heads/develop'
+        env:
+          MODEL_URL: ${{ vars.PHUONG_MODEL_URL }}
+        shell: bash
+        run: |
+          mkdir -p artifacts/release
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$MODEL_URL" --output artifacts/release/model.joblib
+      - name: Assemble complete release evidence on develop
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        run: |
+          python tests/release/collect_evidence.py --candidate "$CANDIDATE_MANIFEST" --approval "$APPROVAL_FILE" --reports-directory artifacts --commit "$GITHUB_SHA" --branch develop --job-results "$JOB_RESULTS"
+      - uses: actions/upload-artifact@v4
+        if: success() && github.ref == 'refs/heads/develop'
+        with:
+          name: release-evidence-results
+          path: artifacts/
+          if-no-files-found: error

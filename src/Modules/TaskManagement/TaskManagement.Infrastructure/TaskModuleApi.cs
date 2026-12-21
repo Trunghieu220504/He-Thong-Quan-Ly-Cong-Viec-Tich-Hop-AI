@@ -11,7 +11,7 @@ using DomainStatus = TaskManagement.Domain.Enums.ProjectTaskStatus;
 namespace TaskManagement.Infrastructure;
 
 internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleApi? projects = null)
-    : ITaskModuleApi, ITaskRiskSnapshotApi
+    : ITaskModuleApi, ITaskRiskSnapshotApi, ITaskHistoryApi
 {
     public async Task<ProjectTaskStats> GetProjectStatsAsync(
         Guid projectId, DateTime utcNow, CancellationToken cancellationToken = default)
@@ -46,12 +46,56 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
     public async Task<IReadOnlyList<TaskSummary>> ReadCandidatesAsync(
         Guid? afterTaskId, DateTime utcNow, int limit, CancellationToken cancellationToken = default)
     {
+        if (limit <= 0) return [];
         var query = db.Tasks.AsNoTracking().Where(task => task.Status != DomainStatus.Done && task.DueDate > utcNow);
-        if (afterTaskId is { } after)
-            query = query.Where(task => task.Id.CompareTo(after) > 0);
+        var candidates = new List<TaskSummary>();
+        var activeProjects = new Dictionary<Guid, bool>();
+        var batchSize = Math.Clamp(limit, 50, 500);
+        while (candidates.Count < limit)
+        {
+            var batch = afterTaskId is { } after ? query.Where(task => task.Id.CompareTo(after) > 0) : query;
+            var rows = await batch.OrderBy(task => task.Id).Take(batchSize).ToListAsync(cancellationToken);
+            foreach (var row in rows)
+            {
+                if (!activeProjects.TryGetValue(row.ProjectId, out var active))
+                {
+                    active = projects is null || await projects.IsProjectActiveAsync(row.ProjectId, cancellationToken);
+                    activeProjects.Add(row.ProjectId, active);
+                }
 
-        var rows = await query.OrderBy(task => task.Id).Take(limit).ToListAsync(cancellationToken);
-        return rows.ConvertAll(ToSummary);
+                if (active)
+                    candidates.Add(ToSummary(row));
+                if (candidates.Count == limit)
+                    return candidates;
+            }
+
+            if (rows.Count < batchSize)
+                break;
+            afterTaskId = rows[^1].Id;
+        }
+
+        return candidates;
+    }
+
+    public async Task<IReadOnlyList<TaskHistorySnapshot>> ReadProjectHistoryAsync(
+        Guid projectId, DateTime fromUtc, DateTime untilUtc, int offset, int limit,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 500);
+        if (fromUtc.Kind != DateTimeKind.Utc || untilUtc.Kind != DateTimeKind.Utc || fromUtc >= untilUtc)
+            throw new ArgumentException("History requires an increasing UTC time range.");
+
+        var rows = await db.TaskHistory.AsNoTracking()
+            .Where(row => row.ProjectId == projectId && row.RecordedAtUtc >= fromUtc && row.RecordedAtUtc < untilUtc)
+            .OrderBy(row => row.RecordedAtUtc).ThenBy(row => row.TaskId).ThenBy(row => row.Version)
+            .Skip(offset).Take(limit).ToListAsync(cancellationToken);
+        return rows.ConvertAll(row => new TaskHistorySnapshot(
+            row.TaskId, row.ProjectId, row.Version, DateTime.SpecifyKind(row.RecordedAtUtc, DateTimeKind.Utc),
+            ToContract(row.Status),
+            row.AssigneeId, row.DueDate is { } due ? DateTime.SpecifyKind(due, DateTimeKind.Utc) : null,
+            row.EstimatedHours, row.ProgressPercent, row.IsDeleted, row.Title, row.ParentTaskId));
     }
 
     public async Task<TaskStatusCounts> CountByStatusAsync(
@@ -88,7 +132,8 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
         var through = utcNow.AddHours(24);
         var day = DateOnly.FromDateTime(utcNow);
         var candidates = await db.Tasks.AsNoTracking()
-            .Where(t => t.Status != DomainStatus.Done && t.DueDate >= utcNow && t.DueDate <= through)
+            .Where(t => t.AssigneeId != null && t.Status != DomainStatus.Done &&
+                t.DueDate >= utcNow && t.DueDate <= through)
             .Where(t => !db.DeadlineReminders.Any(r => r.TaskId == t.Id && r.ReminderDate == day))
             .Select(t => new { t.Id, t.ProjectId, t.Title, t.AssigneeId, DueDate = t.DueDate!.Value })
             .ToListAsync(cancellationToken);
@@ -104,7 +149,8 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
                     active = await projects.IsProjectActiveAsync(task.ProjectId, cancellationToken);
                     activeProjects.Add(task.ProjectId, active);
                 }
-                if (!active) continue;
+                if (!active || await projects.GetMemberRoleAsync(task.ProjectId, task.AssigneeId!.Value, cancellationToken) is null)
+                    continue;
             }
 
             var reminder = new TaskDeadlineReminder(task.Id, day);

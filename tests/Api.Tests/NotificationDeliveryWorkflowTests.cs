@@ -11,6 +11,9 @@ using Notifications.Domain.Entities;
 using Notifications.Infrastructure.Delivery;
 using Notifications.Infrastructure.Persistence;
 using TaskManagement.Contracts.Events;
+using TaskManagement.Domain.Entities;
+using TaskManagement.Domain.Enums;
+using TaskManagement.Infrastructure.Persistence;
 using static Api.Tests.WorkflowApiFactory;
 
 namespace Api.Tests;
@@ -29,11 +32,15 @@ public sealed class NotificationDeliveryWorkflowTests
         using var user = api.CreateClient();
         var userId = await LoginAsync(user, "retry@example.test");
         var projectId = await CreateAsync(user, "/api/projects", new { name = "Retry" });
-        var taskId = await CreateAsync(user, $"/api/projects/{projectId}/tasks", new { title = "Retry", priority = "Low" });
         var now = DateTime.UtcNow;
-        var notice = new TaskDueSoonIntegrationEvent(Guid.NewGuid(), now, taskId, projectId, "Retry", userId, now.AddHours(1));
-
+        var dueDate = DateTime.UnixEpoch.AddSeconds((long)(now.AddHours(1) - DateTime.UnixEpoch).TotalSeconds);
         await using var scope = api.Services.CreateAsyncScope();
+        var tasks = scope.ServiceProvider.GetRequiredService<TaskManagementDbContext>();
+        var task = ProjectTask.Create(projectId, "Retry", null, TaskPriority.Low, userId, dueDate, userId).Value!;
+        tasks.Tasks.Add(task);
+        await tasks.SaveChangesAsync();
+        var notice = new TaskDueSoonIntegrationEvent(Guid.NewGuid(), now, task.Id, projectId, "Retry", userId, dueDate);
+
         var bus = scope.ServiceProvider.GetRequiredService<IStrictIntegrationEventBus>();
         var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
         await bus.PublishAsync(notice);
@@ -71,6 +78,11 @@ public sealed class NotificationDeliveryWorkflowTests
         Assert.Equal(1, unread!.Count);
         await restarted.ProcessPendingAsync(timeout.Token);
         Assert.False(smtp.Pending());
+
+        Assert.True(task.ChangeStatus(ProjectTaskStatus.Done).IsSuccess);
+        await tasks.SaveChangesAsync();
+        await bus.PublishAsync(notice with { EventId = Guid.NewGuid() });
+        Assert.Equal(1, await db.Notifications.CountAsync());
     }
 
     private static async Task<string> ReceiveEmailAsync(TcpListener smtp, CancellationToken ct)

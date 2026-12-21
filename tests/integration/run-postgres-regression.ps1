@@ -9,7 +9,7 @@ $password = [Guid]::NewGuid().ToString('N')
 $containers = [System.Collections.Generic.List[string]]::new()
 $api = $null
 $saved = @{}
-foreach ($key in @('WORKFLOW_TEST_POSTGRES','WORKFLOW_TEST_SMTP_PORT','WORKFLOW_TEST_MAILHOG_URL','VITE_API_URL','VITE_USE_MOCK','E2E_API_URL')) {
+foreach ($key in @('WORKFLOW_REQUIRE_POSTGRES','WORKFLOW_TEST_POSTGRES','WORKFLOW_TEST_SMTP_PORT','WORKFLOW_TEST_MAILHOG_URL','VITE_API_URL','VITE_USE_MOCK','E2E_API_URL')) {
     $saved[$key] = [Environment]::GetEnvironmentVariable($key)
 }
 New-Item -ItemType Directory -Force "$root/artifacts/test-results" | Out-Null
@@ -33,9 +33,10 @@ try {
     $smtpPort = (Invoke-Docker port $mailhog 1025).Trim().Split(':')[-1]
     $mailPort = (Invoke-Docker port $mailhog 8025).Trim().Split(':')[-1]
     $env:WORKFLOW_TEST_POSTGRES = "Host=127.0.0.1;Port=$dbPort;Database=workflow_tests;Username=workflow_tests;Password=$password"
+    $env:WORKFLOW_REQUIRE_POSTGRES = 'true'
     $env:WORKFLOW_TEST_SMTP_PORT = $smtpPort
     $env:WORKFLOW_TEST_MAILHOG_URL = "http://127.0.0.1:$mailPort"
-    & dotnet test "$root/tests/Api.Tests/Api.Tests.csproj" --no-restore -v minimal --logger 'trx;LogFileName=postgres-api-tests.trx' --results-directory "$root/artifacts/test-results"
+    & dotnet test "$root/tests/Api.Tests/Api.Tests.csproj" --no-restore -v minimal --logger 'trx;LogFileName=api-postgres.trx' --results-directory "$root/artifacts"
     if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL API regression failed.' }
     if ($BrowserE2E) {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)

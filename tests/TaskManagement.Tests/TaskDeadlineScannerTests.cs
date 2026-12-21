@@ -30,6 +30,8 @@ public sealed class TaskDeadlineScannerTests
 
         var dueNow = Create(now);
         var dueTomorrow = Create(now.AddHours(24));
+        var unassigned = Create(now.AddHours(8));
+        Assert.True(unassigned.Assign(null).IsSuccess);
         var alreadyDone = Create(now.AddHours(1));
         Assert.True(alreadyDone.ChangeStatus(ProjectTaskStatus.Done).IsSuccess);
         var deleted = Create(now.AddHours(1));
@@ -40,7 +42,7 @@ public sealed class TaskDeadlineScannerTests
         var dbOptions = new DbContextOptionsBuilder<TaskManagementDbContext>().UseSqlite(connection).Options;
         await using var db = new TaskManagementDbContext(dbOptions);
         await db.Database.EnsureCreatedAsync();
-        db.Tasks.AddRange(dueNow, dueTomorrow, alreadyDone, deleted, Create(now.AddSeconds(-1)),
+        db.Tasks.AddRange(dueNow, dueTomorrow, unassigned, alreadyDone, deleted, Create(now.AddSeconds(-1)),
             Create(now.AddHours(25).AddSeconds(1)), Create(null));
         await db.SaveChangesAsync();
 
@@ -54,17 +56,21 @@ public sealed class TaskDeadlineScannerTests
 
         Assert.Equal(2, await scanner.ScanAsync());
         Assert.Equal(0, await scanner.ScanAsync());
-        clock.Now = now.AddHours(1);
+        Assert.True(unassigned.Assign(assigneeId).IsSuccess);
+        await db.SaveChangesAsync();
         Assert.Equal(1, await scanner.ScanAsync());
+        clock.Now = now.AddHours(1);
+        Assert.Equal(2, await scanner.ScanAsync());
         Assert.Equal(0, await scanner.ScanAsync());
 
         var messages = await db.OutboxMessages.AsNoTracking().ToListAsync();
         var reminders = messages.Select(m =>
             JsonSerializer.Deserialize<TaskDueSoonIntegrationEvent>(m.Payload, OutboxMessage.JsonOptions)!).ToList();
-        Assert.Equal(3, reminders.Count);
-        Assert.Equal(3, reminders.Select(r => r.EventId).Distinct().Count());
+        Assert.Equal(5, reminders.Count);
+        Assert.Equal(5, reminders.Select(r => r.EventId).Distinct().Count());
         Assert.Single(reminders, r => r.TaskId == dueNow.Id);
         Assert.Equal(2, reminders.Count(r => r.TaskId == dueTomorrow.Id));
+        Assert.Equal(2, reminders.Count(r => r.TaskId == unassigned.Id));
         Assert.All(reminders, r =>
         {
             Assert.Equal(projectId, r.ProjectId);

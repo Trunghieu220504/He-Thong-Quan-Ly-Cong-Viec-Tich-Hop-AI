@@ -6,6 +6,7 @@ using SharedKernel;
 using TaskManagement.Application.Abstractions;
 using TaskManagement.Contracts.Events;
 using TaskManagement.Domain.Entities;
+using TaskManagement.Application.Tasks.Collaboration;
 
 namespace TaskManagement.Application.Tasks.CreateTask;
 
@@ -44,6 +45,8 @@ public sealed class CreateTaskCommandHandler(
 
         var task = created.Value!;
         tasks.Add(task);
+        unitOfWork.AddAuditEntry(TaskAuditEntry.Create(task.Id, request.ActorId, "task.created", null,
+            TaskAuditChanges.Capture(task).Serialize()));
 
         // Ghi sự kiện vào outbox TRƯỚC khi lưu để nó nằm chung transaction với task; gửi tức thì sau khi lưu xong.
         if (task.AssigneeId is not null)

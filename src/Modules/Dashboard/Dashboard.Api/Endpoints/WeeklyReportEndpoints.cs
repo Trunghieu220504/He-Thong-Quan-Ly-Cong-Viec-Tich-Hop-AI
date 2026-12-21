@@ -52,10 +52,10 @@ internal static class WeeklyReportEndpoints
         var fileName = FormattableString.Invariant($"weekly-report-{report.Period.Start:yyyy-MM-dd}-{report.Period.End:yyyy-MM-dd}");
         return representation switch
         {
-            "csv" => Results.Stream(stream => WeeklyReportCsv.WriteAsync(stream, report.Period,
-                report.Snapshot.Tasks.ToAsyncEnumerable(), cancellationToken), WeeklyReportCsv.ContentType, fileName + ".csv"),
-            "pdf" => Results.Stream(stream => WeeklyReportPdf.WriteAsync(stream, report.Period,
-                report.Snapshot.Tasks.ToAsyncEnumerable(), cancellationToken), WeeklyReportPdf.ContentType, fileName + ".pdf"),
+            "csv" => Results.Stream(stream => WeeklyReportCsv.WriteAsync(stream, report, cancellationToken),
+                WeeklyReportCsv.ContentType, fileName + ".csv"),
+            "pdf" => Results.Stream(stream => WeeklyReportPdf.WriteAsync(stream, report, cancellationToken),
+                WeeklyReportPdf.ContentType, fileName + ".pdf"),
             _ => Results.Ok(new
             {
                 report.ProjectId,

@@ -49,6 +49,7 @@ builder.Services.AddRiskAIApplication();
 builder.Services.AddNotificationsApplication();
 builder.Services.AddNotificationsRealtime();
 builder.Services.AddDashboardApplication();
+builder.Services.AddWeeklyReportSource();
 
 // ---- Bus sự kiện tích hợp chạy trong tiến trình (handler lỗi chỉ ghi log, không làm hỏng bên phát) ----
 builder.Services.AddInProcessEventBus();
