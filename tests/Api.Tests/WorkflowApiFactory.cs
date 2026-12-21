@@ -126,6 +126,8 @@ internal class WorkflowApiFactory : WebApplicationFactory<Program>
     private static string? CreateTestConnectionString()
     {
         var configured = Environment.GetEnvironmentVariable("WORKFLOW_TEST_POSTGRES");
+        if (Environment.GetEnvironmentVariable("WORKFLOW_REQUIRE_POSTGRES") == "true" && string.IsNullOrWhiteSpace(configured))
+            throw new InvalidOperationException("PostgreSQL acceptance requires WORKFLOW_TEST_POSTGRES; SQLite fallback is disabled.");
         return string.IsNullOrWhiteSpace(configured) ? null : new NpgsqlConnectionStringBuilder(configured)
         {
             Database = "workflow_test_" + Guid.NewGuid().ToString("N"),

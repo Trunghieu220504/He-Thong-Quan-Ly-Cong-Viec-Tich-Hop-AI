@@ -1,0 +1,4 @@
+services:
+  api:
+    image: ${PREVIOUS_API_IMAGE:?Set the previous merged API image}
+    build: !reset null

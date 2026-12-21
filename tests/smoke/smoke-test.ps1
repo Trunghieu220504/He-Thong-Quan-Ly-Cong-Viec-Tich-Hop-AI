@@ -2,19 +2,33 @@
 param(
     [string]$BaseUrl = 'http://localhost:5000',
     [ValidateSet('Baseline', 'Week5')][string]$Mode = 'Week5',
-    [ValidateSet('Available', 'Unavailable')][string]$AiState = 'Available'
+    [ValidateSet('Available', 'Unavailable')][string]$AiState = 'Available',
+    [string]$ReportPath
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $base = $BaseUrl.TrimEnd('/')
 $run = [guid]::NewGuid().ToString('N')
+$checks = [System.Collections.Generic.List[object]]::new()
+$currentOwner = 'Integration'
 function Check($name, $method, $path, $token, $body, $status) {
+    $script:currentOwner = switch -Regex ($path) {
+        '/auth' { 'Identity'; break }
+        '/notifications' { 'Notifications'; break }
+        '/dashboard' { 'Dashboard'; break }
+        '/risk' { 'RiskAI'; break }
+        '/sprints|/burndown' { 'Sprints'; break }
+        '/tasks' { 'TaskManagement'; break }
+        '/projects' { 'Projects'; break }
+        default { 'Integration' }
+    }
     $headers = @{}
     if ($token) { $headers.Authorization = "Bearer $token" }
     $requestArgs = @{ Uri = "$base$path"; Method = $method; Headers = $headers; SkipHttpErrorCheck = $true; TimeoutSec = 30 }
     if ($null -ne $body) { $requestArgs.ContentType = 'application/json'; $requestArgs.Body = ConvertTo-Json -InputObject $body -Compress }
     $response = Invoke-WebRequest @requestArgs
-    if ([int]$response.StatusCode -ne $status) { throw "$name failed: HTTP $($response.StatusCode), expected $status. $($response.Content)" }
+    if ([int]$response.StatusCode -ne $status) { throw "$name failed: $method $path HTTP $($response.StatusCode), expected $status." }
+    $checks.Add(@{case=$name;owner=$script:currentOwner;status='passed';method=$method;path=$path})
     Write-Host "PASS $name"
     if ($response.Content -and $response.Headers['Content-Type'] -match 'json') { return $response.Content | ConvertFrom-Json }
 }
@@ -149,4 +163,15 @@ try {
     $raw = Invoke-WebRequest -Uri "$base/api/tasks/$($dated.id)" -Headers @{ Authorization="Bearer $($a.token)" } -TimeoutSec 30
     if ($raw.Content -notmatch ('"dueDate"\s*:\s*"' + [regex]::Escape($date) + '(?:Z|\+00:00)"')) { throw 'Date without Z was not stored as UTC' }
     Write-Host "PASS $Mode smoke (AI $AiState)"
-} catch { Write-Error $_ -ErrorAction Continue; exit 1 }
+} catch {
+    $checks.Add(@{case='smoke-failure';owner=$script:currentOwner;status='failed';reason=$_.Exception.Message;
+        reproduce="pwsh -File tests/smoke/smoke-test.ps1 -BaseUrl <integration-api> -Mode $Mode -AiState $AiState"})
+    Write-Error $_ -ErrorAction Continue
+    exit 1
+} finally {
+    if ($ReportPath) {
+        $parent = Split-Path -Parent $ReportPath
+        if ($parent) { New-Item -ItemType Directory -Force $parent | Out-Null }
+        ConvertTo-Json -InputObject @($checks.ToArray()) -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+    }
+}

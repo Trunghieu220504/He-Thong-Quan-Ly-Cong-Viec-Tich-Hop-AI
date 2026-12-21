@@ -5,6 +5,10 @@
 
 # dotenv files
 .env
+.env.integration
+.tools/
+artifacts/
+playwright-report/
 ai-service/models/
 
 # User-specific files
@@ -24,6 +28,8 @@ mono_crash.*
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
+!tests/release/
+!tests/release/**
 [Rr]eleases/
 x64/
 x86/

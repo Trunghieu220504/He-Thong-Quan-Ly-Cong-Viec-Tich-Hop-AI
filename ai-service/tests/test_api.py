@@ -7,6 +7,7 @@ from app import main
 from app.main import app
 from app.model import ModelStore, model_path
 from scripts.train import MODEL_VERSION
+import os
 
 client = TestClient(app)
 
@@ -26,7 +27,7 @@ def test_predict_delay_returns_risk_probability_and_model_version():
     body = response.json()
     assert body["risk"] == "low"  # còn 6,4 giờ việc trong 21 giờ tới hạn
     assert 0 <= body["probability"] <= 1
-    assert body["model_version"] == MODEL_VERSION
+    assert body["model_version"] == os.environ.get("MODEL_VERSION", MODEL_VERSION)
 
 
 def test_predict_delay_accepts_empty_body():

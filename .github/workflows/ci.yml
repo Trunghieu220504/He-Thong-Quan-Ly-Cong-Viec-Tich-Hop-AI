@@ -23,6 +23,26 @@ jobs:
   backend:
     name: Build, Test and Validate Docker
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: workflow_tests
+          POSTGRES_USER: workflow_tests
+          POSTGRES_PASSWORD: disposable-ci-postgres-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U workflow_tests -d workflow_tests"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      mailhog:
+        image: mailhog/mailhog:v1.0.1
+        ports: ['1025:1025', '8025:8025']
+    env:
+      WORKFLOW_REQUIRE_POSTGRES: 'true'
+      WORKFLOW_TEST_POSTGRES: Host=localhost;Port=5432;Database=workflow_tests;Username=workflow_tests;Password=disposable-ci-postgres-only
+      WORKFLOW_TEST_MAILHOG_URL: http://localhost:8025
+      WORKFLOW_TEST_SMTP_HOST: localhost
+      WORKFLOW_TEST_SMTP_PORT: '1025'
 
     steps:
       - name: Checkout repository
@@ -77,22 +97,59 @@ jobs:
           $contexts = @(Get-ChildItem $module -Recurse -Filter '*DbContext.cs' |
             Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
           if ($contexts.Count -eq 0) {
-            Write-Output '::notice::Notifications persistence is not implemented; PMS-168 full acceptance remains blocked.'
-            exit 0
+            Write-Output '::error::Notifications persistence is not implemented; PMS-168 full acceptance is blocked.'
+            exit 1
           }
           foreach ($context in $contexts) {
             dotnet ef migrations has-pending-model-changes --project $module --startup-project src/Host/ProjectManagementAI.Api --context $context.BaseName
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+      - name: Check RiskAI pending model changes
+        run: >-
+          dotnet ef migrations has-pending-model-changes
+          --project src/Modules/RiskAI/RiskAI.Infrastructure
+          --startup-project src/Host/ProjectManagementAI.Api
+          --context RiskAiDbContext
+
       - name: Run all .NET tests
+        if: ${{ !cancelled() }}
         run: dotnet test ProjectManagementAI.slnx -c Release --no-restore
 
+      - name: Record PostgreSQL HTTP acceptance results
+        if: ${{ !cancelled() && success() }}
+        run: >-
+          dotnet test tests/Api.Tests/Api.Tests.csproj -c Release --no-build
+          --logger "trx;LogFileName=api-postgres.trx" --results-directory artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: postgres-api-acceptance-results
+          path: artifacts/api-postgres.trx
+
       - name: Validate Docker Compose
+        if: ${{ !cancelled() }}
         env:
           POSTGRES_PASSWORD: ci-compose-placeholder
           JWT_SECRET_KEY: ci-compose-placeholder-at-least-32-characters
         run: docker compose -f infra/docker/docker-compose.yml config -q
+
+      - name: Validate isolated integration Compose
+        if: ${{ !cancelled() }}
+        env:
+          POSTGRES_PASSWORD: ci-compose-validation-only
+          JWT_SECRET_KEY: ci-compose-validation-only-at-least-32-characters
+          STORAGE_ACCESS_KEY: ci-validation-only
+          STORAGE_SECRET_KEY: ci-validation-only
+          INTEGRATION_SEED_PASSWORD: ci-validation-only
+          MODEL_FILE: /tmp/owner-supplied-model.joblib
+          MODEL_VERSION: owner-supplied-version-required
+          MODEL_SHA256: owner-supplied-sha256-required
+          PREVIOUS_API_IMAGE: previous-merged-api-required
+        run: |
+          docker compose -f infra/docker/compose.integration.yml -f infra/docker/compose.verify.yml config -q
+          docker compose -f infra/docker/compose.integration.yml -f infra/docker/compose.verify.yml -f infra/docker/compose.previous-api.yml config -q
+          docker compose -f infra/docker/compose.integration.yml -f infra/docker/compose.verify.yml -f infra/docker/compose.restored-api.yml config -q
 
   ai-service:
     name: Test AI Service
@@ -116,6 +173,14 @@ jobs:
       - name: Run AI service tests
         working-directory: ai-service
         run: python -m pytest
+
+      - name: Test fail-closed result validation
+        run: python -m unittest discover -s tests/ci -v
+      - name: Test release validation and deployed-security probes
+        run: python -m unittest discover -s tests/release -v
+      - name: Test fault-injection harness without substituting for product acceptance
+        shell: pwsh
+        run: ./tests/ci/test-resilience-harness.ps1
 
   web:
     name: Build Web
@@ -143,6 +208,9 @@ jobs:
 
       - name: Build web
         run: npm run build --prefix web
+
+      - name: Run additional API client regression tests
+        run: npm run test:client --prefix web
 
   docker-build:
     name: Docker build and integration smoke
@@ -197,3 +265,149 @@ jobs:
       - name: Stop disposable stack
         if: always()
         run: docker compose down --volumes
+
+  acceptance-coverage:
+    name: Required business acceptance coverage
+    needs: [backend, integration-acceptance]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        id: acceptance-reports
+        continue-on-error: true
+        with:
+          name: integration-acceptance-results
+          path: artifacts
+      - uses: actions/download-artifact@v4
+        id: postgres-reports
+        continue-on-error: true
+        with:
+          name: postgres-api-acceptance-results
+          path: artifacts
+      - name: Report missing cases with module owner and reproduction
+        shell: pwsh
+        run: |
+          ./tests/acceptance/check-coverage.ps1 -ManifestPath @('tests/acceptance/required-coverage.json', 'tests/acceptance/product-chain-coverage.json')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-gaps
+          path: artifacts/coverage-results.json
+          if-no-files-found: error
+
+  integration-acceptance:
+    name: PostgreSQL and supplied-model API acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODEL_URL: ${{ vars.PHUONG_MODEL_URL }}
+      MODEL_VERSION: ${{ vars.PHUONG_MODEL_VERSION }}
+      MODEL_SHA256: ${{ vars.PHUONG_MODEL_SHA256 }}
+      PREVIOUS_API_IMAGE: ${{ vars.PREVIOUS_MERGED_API_IMAGE }}
+      AI_TEST_MODEL_MODE: supplied
+      POSTGRES_PASSWORD: ${{ secrets.INTEGRATION_POSTGRES_PASSWORD }}
+      JWT_SECRET_KEY: ${{ secrets.INTEGRATION_JWT_SECRET }}
+      STORAGE_ACCESS_KEY: ${{ secrets.INTEGRATION_STORAGE_ACCESS_KEY }}
+      STORAGE_SECRET_KEY: ${{ secrets.INTEGRATION_STORAGE_SECRET_KEY }}
+      INTEGRATION_SEED_PASSWORD: ${{ secrets.INTEGRATION_SEED_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set isolated model paths
+        shell: bash
+        run: |
+          echo "MODEL_FILE=$RUNNER_TEMP/risk_model.joblib" >> "$GITHUB_ENV"
+          echo "MODEL_PATH=$RUNNER_TEMP/risk_model.joblib" >> "$GITHUB_ENV"
+      - name: Generate missing credentials for this disposable stack only
+        run: python tests/ci/disposable_credentials.py
+      - name: Require PMS-235 dependencies (no training or mock fallback)
+        id: prerequisites
+        run: python tests/ci/integration_prerequisites.py
+      - name: Download and verify the owner-supplied model
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$MODEL_URL" --output "$MODEL_FILE"
+          printf '%s  %s\n' "$MODEL_SHA256" "$MODEL_FILE" | sha256sum --check --status
+      - name: Install AI test dependencies
+        run: python -m pip install -r ai-service/requirements.txt -r ai-service/requirements-dev.txt
+      - name: Install browser acceptance dependencies
+        run: |
+          npm ci --prefix web
+          cd web
+          npx playwright install --with-deps chromium
+      - name: Run actual supplied-model quality and exchange-contract tests
+        working-directory: ai-service
+        run: python -m pytest --junitxml=../artifacts/ai-supplied.xml
+      - name: PostgreSQL migration, upgrade, restore and full API role acceptance
+        if: ${{ !cancelled() && success() }}
+        shell: pwsh
+        run: |
+          ./tests/integration/verify-environment.ps1 -EnvFile infra/docker/.env.integration.example -PreviousApiImage $env:PREVIOUS_API_IMAGE -Acceptance -BrowserE2E -ProductChain
+      - name: Reject absent, zero-test or skipped mandatory results
+        if: ${{ !cancelled() && steps.prerequisites.outcome == 'success' }}
+        run: python tests/ci/check_results.py artifacts/ai-supplied.xml artifacts/browser-e2e.xml artifacts/management-resilience.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-acceptance-results
+          path: artifacts/
+
+  release-gate:
+    name: Required release gate
+    if: always()
+    needs: [backend, ai-service, web, docker-build, acceptance-coverage, integration-acceptance]
+    runs-on: ubuntu-latest
+    env:
+      JOB_RESULTS: ${{ toJSON(needs) }}
+      CANDIDATE_MANIFEST: ${{ vars.RELEASE_CANDIDATE_MANIFEST }}
+      APPROVAL_FILE: ${{ vars.RELEASE_APPROVAL_FILE }}
+    steps:
+      - name: Reject failed, skipped or cancelled prerequisites
+        shell: pwsh
+        run: |
+          $jobs = $env:JOB_RESULTS | ConvertFrom-Json -AsHashtable
+          foreach ($name in $jobs.Keys) {
+            if ($jobs[$name].result -ne 'success') {
+              Write-Output "::error::$name result is $($jobs[$name].result); release blocked."
+            }
+          }
+          if (@($jobs.Values | Where-Object result -ne 'success').Count) { exit 1 }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve acceptance reports from this run
+        uses: actions/download-artifact@v4
+        with:
+          name: integration-acceptance-results
+          path: artifacts
+      - name: Retrieve approved model for evidence validation
+        if: github.ref == 'refs/heads/develop'
+        env:
+          MODEL_URL: ${{ vars.PHUONG_MODEL_URL }}
+        shell: bash
+        run: |
+          mkdir -p artifacts/release
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$MODEL_URL" --output artifacts/release/model.joblib
+      - name: Assemble complete release evidence on develop
+        if: github.ref == 'refs/heads/develop'
+        shell: bash
+        run: |
+          python tests/release/collect_evidence.py --candidate "$CANDIDATE_MANIFEST" --approval "$APPROVAL_FILE" --reports-directory artifacts --commit "$GITHUB_SHA" --branch develop --job-results "$JOB_RESULTS"
+      - uses: actions/upload-artifact@v4
+        if: success() && github.ref == 'refs/heads/develop'
+        with:
+          name: release-evidence-results
+          path: artifacts/
+          if-no-files-found: error

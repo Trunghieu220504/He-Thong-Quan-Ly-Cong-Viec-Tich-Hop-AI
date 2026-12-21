@@ -1,0 +1,12 @@
+# Only used with a unique pmai-rollback-* disposable project.
+services:
+  api:
+    image: ${REHEARSAL_API_IMAGE:?Set digest-pinned API image}
+    build: !reset null
+    environment:
+      Database__MigrateOnStartup: ${REHEARSAL_MIGRATE:?Explicit migration policy required}
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${REHEARSAL_DATABASE:?Set rehearsal database};Username=pmai;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      Integration__Enabled: "false"
+  ai-service:
+    image: ${REHEARSAL_AI_IMAGE:?Set digest-pinned AI image}
+    build: !reset null
