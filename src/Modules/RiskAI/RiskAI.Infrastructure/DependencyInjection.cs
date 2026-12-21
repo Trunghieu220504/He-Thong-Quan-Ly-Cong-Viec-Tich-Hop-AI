@@ -23,6 +23,7 @@ public static class DependencyInjection
             npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", RiskAiDbContext.Schema)));
         services.AddSingleton<TaskRiskStore>();
         services.AddSingleton<IRiskAlertState>(sp => sp.GetRequiredService<TaskRiskStore>());
+        services.AddSingleton<IRiskReportReadApi>(sp => sp.GetRequiredService<TaskRiskStore>());
 
         services.AddOptions<AiServiceOptions>()
             .Bind(configuration.GetSection(AiServiceOptions.SectionName))

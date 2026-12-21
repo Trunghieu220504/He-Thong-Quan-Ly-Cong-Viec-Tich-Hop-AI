@@ -120,6 +120,25 @@ try {
     if ($dashboard.tasks.total -ne 1 -or $dashboard.tasks.done -ne 1 -or $dashboard.tasks.todo -ne 0 -or $dashboard.tasks.inProgress -ne 0 -or $dashboard.tasks.overdue -ne 0 -or $dashboard.tasks.completionPercent -ne 100) { throw 'Dashboard totals mismatch' }
     $assignee = @($dashboard.byAssignee | Where-Object { $_.assigneeId -eq $b.id })
     if ($assignee.Count -ne 1 -or $assignee[0].total -ne 1 -or $assignee[0].done -ne 1 -or $assignee[0].displayName -ne 'member') { throw 'Dashboard assignee totals mismatch' }
+    $reportEnd = [DateTime]::UtcNow.Date
+    $reportStart = $reportEnd.AddDays(-1).ToString('yyyy-MM-dd')
+    $reportPath = "/api/projects/$id/reports/weekly?start=$reportStart&end=$($reportEnd.ToString('yyyy-MM-dd'))&timeZone=UTC"
+    Check 'weekly report outside project' GET "$reportPath&format=pdf" $outside.token $null 403 | Out-Null
+    $weekly = Check 'viewer weekly report from PostgreSQL history' GET $reportPath $c.token $null 200
+    $recordedTask = @($weekly.snapshot.tasks)
+    $daily = @($weekly.snapshot.burndown | Where-Object { $_.sprintId -eq $sprint.id }) | Select-Object -Last 1
+    if ($recordedTask.Count -ne $dashboard.tasks.total -or $recordedTask[0].id -ne $task.id -or $weekly.snapshot.totals.completed -ne $dashboard.tasks.done) {
+        throw 'Weekly report did not match the observed task and dashboard counts'
+    }
+    if ($null -eq $daily -or $daily.inScope -ne $burndown.totalTasks -or $daily.completed -ne $burndown.completedTasks) {
+        throw 'Weekly report did not match persisted sprint progress'
+    }
+    $exportHeaders = @{ Authorization = "Bearer $($c.token)" }
+    $csv = Invoke-WebRequest -Uri "$base$reportPath&format=csv" -Headers $exportHeaders -TimeoutSec 30
+    if ($csv.Headers['Content-Type'] -notmatch 'text/csv' -or $csv.Content -notmatch [regex]::Escape($task.id)) { throw 'Weekly CSV omitted the recorded task' }
+    $pdf = Invoke-WebRequest -Uri "$base$reportPath&format=pdf" -Headers $exportHeaders -TimeoutSec 30
+    if ($pdf.Headers['Content-Type'] -notmatch 'application/pdf' -or [Text.Encoding]::ASCII.GetString($pdf.RawContentStream.ToArray(), 0, 5) -ne '%PDF-') { throw 'Weekly PDF did not render' }
+    Write-Host 'PASS weekly report CSV and PDF'
     if ($Mode -eq 'Week5') {
         $completed = Check 'read completed task' GET "/api/tasks/$($task.id)" $a.token $null 200
         if ($completed.progressPercent -ne 100) { throw 'Done must set progressPercent to 100' }

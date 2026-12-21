@@ -95,7 +95,7 @@ internal sealed class TaskModuleApi(TaskManagementDbContext db, IProjectsModuleA
             row.TaskId, row.ProjectId, row.Version, DateTime.SpecifyKind(row.RecordedAtUtc, DateTimeKind.Utc),
             ToContract(row.Status),
             row.AssigneeId, row.DueDate is { } due ? DateTime.SpecifyKind(due, DateTimeKind.Utc) : null,
-            row.EstimatedHours, row.ProgressPercent, row.IsDeleted));
+            row.EstimatedHours, row.ProgressPercent, row.IsDeleted, row.Title, row.ParentTaskId));
     }
 
     public async Task<TaskStatusCounts> CountByStatusAsync(
