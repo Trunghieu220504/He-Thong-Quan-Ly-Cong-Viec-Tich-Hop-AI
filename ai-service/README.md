@@ -88,6 +88,28 @@ Nhãn lấy theo sự kiện Done gần nhất của task hiện đã hoàn thà
 
 Script yêu cầu tối thiểu 20 mẫu mỗi lớp, chia holdout 25% có phân tầng, seed 42 và in báo cáo JSON cho cả hai mô hình trên cùng holdout. Khi thiếu mẫu hoặc accuracy/recall high giảm, script thoát mã 2 và không xuất ứng viên. Hai số mô phỏng ở bảng không dùng làm chuẩn so sánh trực tiếp với số đo PostgreSQL. Kiểm tra báo cáo trước khi chọn ứng viên đã xuất bằng MODEL_PATH. Build Docker mặc định huấn luyện baseline mà không cần DB hoặc CSV riêng.
 
+## Đánh giá trên snapshot thật (PMS-222)
+
+- Bộ lịch thi công Cambridge của Ioannis Brilakis, John Fitzsimmons và Ruodan Lu có giấy phép CC BY 4.0. Trong 188.256 bản ghi có hạn sau ngày chốt trạng thái, 181.837 thiếu ngày hoàn thành thực tế, 6.213 đã hoàn thành trước hoặc tại ngày chốt, và 206 có ngày hoàn thành sau ngày chốt. Trong 206 bản ghi này, 183 đã ghi tiến độ 100% ở ngày chốt dù mốc hoàn thành còn ở tương lai. Chỉ còn 23 bản ghi để thẩm định khi loại các trường hợp chưa xác minh được hai mốc này, dưới mức 180 cho ba lớp và ba tập. [Bộ dữ liệu Cambridge](https://doi.org/10.17863/CAM.53890)
+- Project Portfolio Dataset v3 của Brett Thiele, Michael Ryan và Alireza Abbasi có giấy phép CC BY 4.0. Bảng tiến độ theo kỳ trong tám dự án và lịch phân tích EDM không cung cấp mốc hoàn thành thực tế có độ phân giải cần thiết để gán nhãn trễ tối đa 24 giờ. [Bộ dữ liệu Figshare](https://doi.org/10.6084/m9.figshare.12998822.v3)
+- Bộ Jira Task Dataset v4 trên Mendeley có giấy phép CC BY 4.0. Danh mục công bố có ngày tạo và ngày xử lý, chưa xác nhận lịch sử hạn và tiến độ. Kiểm tra trực tiếp tệp bị HTTP 403. [Bộ dữ liệu Mendeley](https://data.mendeley.com/datasets/249h53865h/4)
+
+Khi có quyền sử dụng lịch sử PMS, đặt `TASK_HISTORY_DSN` tới tài khoản PostgreSQL chỉ đọc và chỉ truyền ID các dự án được phép xuất. Đặt trước phạm vi quan sát và các mốc chia tập. Các biến dưới đây đại diện cho lựa chọn của lần đánh giá, dùng mốc ISO 8601 có múi giờ.
+
+```bash
+python -m pip install "psycopg[binary]>=3.2,<4"
+python -m scripts.export_task_snapshots \
+  --project-id "$PROJECT_A" --project-id "$PROJECT_B" --project-id "$PROJECT_C" \
+  --from "$SNAPSHOT_START" --observed-through "$OBSERVED_THROUGH" --output data/pms_snapshots.csv
+python scripts/train_snapshots.py --dataset data/pms_snapshots.csv --source pms_task_history \
+  --validation-start "$VALIDATION_START" --test-start "$TEST_START" \
+  --report data/pms_222_evaluation.json --output data/risk_model.joblib
+```
+
+Exporter lấy phiên bản mở đầu tiên còn hạn trong phạm vi đã chọn, giữ nguyên tiến độ và giờ ước tính tại thời điểm ghi. Giờ ước tính chưa khai báo được giữ trống. Mỗi task xuất tối đa một dòng. Hạn thay đổi hoặc task bị xóa trước khi có kết quả thì dòng đó bị loại. Lần ghi nhận Done đầu tiên trong khoảng theo dõi dùng để xác định nhãn. Task còn mở tới hết 24 giờ sau hạn thuộc lớp `high` nếu khoảng theo dõi đầy đủ. Lịch sử thiếu phiên bản cũng bị loại. CSV chỉ dùng mã task và dự án cục bộ theo bản xuất cùng các trường cần thiết cho pipeline. Script in số lượng theo lý do lọc.
+
+Pipeline yêu cầu dự án tách biệt giữa train, validation và test, và tối thiểu 20 mẫu mỗi lớp trong từng tập. Báo cáo gồm SHA256 của CSV, số mẫu, seed, ma trận nhầm lẫn, macro-F1, precision/recall lớp `high`, average precision và khoảng bất định. Ngưỡng chọn trên validation. Mô hình ứng viên chỉ được lưu khi vượt cả cổng chất lượng và so sánh với baseline trên cùng test thật. Nhóm cần duyệt đúng gói ứng viên trước khi đưa vào CI cho luồng cảnh báo.
+
 ## Metadata và yếu tố ảnh hưởng (PMS-189, PMS-190)
 
 GET /model-info trả model_version, trained_at_utc, data_source và metrics của model đang nạp. Khi chưa nạp được model, endpoint trả 503. GET /health/ready giữ nguyên model_loaded. Bộ pytest trong CI vẫn chạy cổng accuracy và tính đơn điệu.
