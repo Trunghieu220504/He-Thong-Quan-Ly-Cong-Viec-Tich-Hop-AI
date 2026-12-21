@@ -94,21 +94,43 @@ Script yêu cầu tối thiểu 20 mẫu mỗi lớp, chia holdout 25% có phân
 - Project Portfolio Dataset v3 của Brett Thiele, Michael Ryan và Alireza Abbasi có giấy phép CC BY 4.0. Bảng tiến độ theo kỳ trong tám dự án và lịch phân tích EDM không cung cấp mốc hoàn thành thực tế có độ phân giải cần thiết để gán nhãn trễ tối đa 24 giờ. [Bộ dữ liệu Figshare](https://doi.org/10.6084/m9.figshare.12998822.v3)
 - Bộ Jira Task Dataset v4 trên Mendeley có giấy phép CC BY 4.0. Danh mục công bố có ngày tạo và ngày xử lý, chưa xác nhận lịch sử hạn và tiến độ. Kiểm tra trực tiếp tệp bị HTTP 403. [Bộ dữ liệu Mendeley](https://data.mendeley.com/datasets/249h53865h/4)
 
-Khi có quyền sử dụng lịch sử PMS, đặt `TASK_HISTORY_DSN` tới tài khoản PostgreSQL chỉ đọc và chỉ truyền ID các dự án được phép xuất. Đặt trước phạm vi quan sát và các mốc chia tập. Các biến dưới đây đại diện cho lựa chọn của lần đánh giá, dùng mốc ISO 8601 có múi giờ.
+### Thu thập công việc thật trong PMS
 
-```bash
-python -m pip install "psycopg[binary]>=3.2,<4"
-python -m scripts.export_task_snapshots \
-  --project-id "$PROJECT_A" --project-id "$PROJECT_B" --project-id "$PROJECT_C" \
-  --from "$SNAPSHOT_START" --observed-through "$OBSERVED_THROUGH" --output data/pms_snapshots.csv
-python scripts/train_snapshots.py --dataset data/pms_snapshots.csv --source pms_task_history \
-  --validation-start "$VALIDATION_START" --test-start "$TEST_START" \
-  --report data/pms_222_evaluation.json --output data/risk_model.joblib
+1. Xác định môi trường qua địa chỉ PMS mà nhóm dùng để làm việc hằng ngày. Người quản lý môi trường đối chiếu địa chỉ đó với cấu hình PostgreSQL của API và kiểm tra các migration TaskManagement `AddTaskHistory` và Projects `AddProjectLifecycleAndMilestones` đã được áp dụng. Task của dữ liệu seed, demo và kiểm thử nằm ngoài tập huấn luyện.
+2. Khi tạo hoặc cập nhật task thật, điền hạn và giờ ước tính nếu đã có, lưu tiến độ theo công việc thực tế, rồi chuyển `Done` vào lúc hoàn thành. Sử dụng giao diện hoặc API PMS để lưu mỗi thay đổi. Nếu đổi hạn, cập nhật qua PMS để hệ thống giữ cả phiên bản cũ. Với task có trước migration, lần cập nhật nghiệp vụ đầu tiên khi task còn mở và chưa tới hạn tạo mốc quan sát thật từ thời điểm đó.
+3. Chọn trước ba nhóm dự án thật khác nhau và các mốc thời gian. Mỗi nhóm có ít nhất một dự án và cần đủ 20 task mỗi lớp `low`, `medium`, `high`. Thu đủ ít nhất 180 task **sau lọc**. Ghi nhận hoạt động bình thường và để phân bố kết quả phát sinh tự nhiên. Validation bắt đầu sau khi các nhãn train đã có thể quan sát, và test theo cùng nguyên tắc với validation.
+
+### Xuất và đánh giá khi đủ dữ liệu
+
+Đặt `TASK_HISTORY_DSN` trong môi trường chạy trên máy được nhóm cấp quyền. Exporter mở giao dịch chỉ đọc, dùng quyền `SELECT` trên `tasks.tasks`, `tasks.task_history` và `projects.projects`. Lưu kế hoạch trong `ai-service/data/pms222-plan.json` với thời gian ISO 8601 có múi giờ. Thay các giá trị minh họa bằng thời gian thu thập và UUID dự án được phép dùng trên chính môi trường đó.
+
+```json
+{
+  "start": "<mốc bắt đầu thu thập>",
+  "validation_start": "<mốc bắt đầu validation>",
+  "test_start": "<mốc bắt đầu test>",
+  "projects": {
+    "train": ["<UUID dự án train>"],
+    "validation": ["<UUID dự án validation>"],
+    "test": ["<UUID dự án test>"]
+  }
+}
 ```
 
-Exporter lấy phiên bản mở đầu tiên còn hạn trong phạm vi đã chọn, giữ nguyên tiến độ và giờ ước tính tại thời điểm ghi. Giờ ước tính chưa khai báo được giữ trống. Mỗi task xuất tối đa một dòng. Hạn thay đổi hoặc task bị xóa trước khi có kết quả thì dòng đó bị loại. Lần ghi nhận Done đầu tiên trong khoảng theo dõi dùng để xác định nhãn. Task còn mở tới hết 24 giờ sau hạn thuộc lớp `high` nếu khoảng theo dõi đầy đủ. Lịch sử thiếu phiên bản cũng bị loại. CSV chỉ dùng mã task và dự án cục bộ theo bản xuất cùng các trường cần thiết cho pipeline. Script in số lượng theo lý do lọc.
+Chạy trong thư mục `ai-service`. Lệnh có `--watch-minutes 60` kiểm tra ngay và kiểm tra lại mỗi giờ trong khi tiến trình đang chạy. Bỏ tham số đó để kiểm tra một lần. Tiếp tục một lượt theo dõi bằng cùng kế hoạch và thư mục chạy.
 
-Pipeline yêu cầu dự án tách biệt giữa train, validation và test, và tối thiểu 20 mẫu mỗi lớp trong từng tập. Báo cáo gồm SHA256 của CSV, số mẫu, seed, ma trận nhầm lẫn, macro-F1, precision/recall lớp `high`, average precision và khoảng bất định. Ngưỡng chọn trên validation. Mô hình ứng viên chỉ được lưu khi vượt cả cổng chất lượng và so sánh với baseline trên cùng test thật. Nhóm cần duyệt đúng gói ứng viên trước khi đưa vào CI cho luồng cảnh báo.
+```powershell
+python -m pip install -r requirements.txt "psycopg[binary]>=3.2,<4"
+python -m scripts.run_pms222 --plan data/pms222-plan.json --run-dir data/pms-222 --watch-minutes 60
+```
+
+`data/pms-222/readiness.json` ghi số mẫu mỗi lớp theo tập, số mẫu còn thiếu và lý do loại. `no_history` chỉ task chưa có bản ghi từng phiên bản. `missing_deadline` chỉ task có bản ghi mở trong khoảng thu thập mà chưa có hạn đủ điều kiện. `insufficient_followup` chỉ task còn chờ hết 24 giờ sau hạn. Nếu cửa sổ train hoặc validation đã đóng mà vẫn thiếu, tiến trình dừng và liệt kê tập thiếu để nhóm lên kế hoạch thu thập tiếp.
+
+Exporter lấy phiên bản mở đầu tiên còn hạn trong cửa sổ của dự án và giữ giờ ước tính chưa khai báo ở dạng trống. Mỗi task xuất tối đa một dòng. Hạn thay đổi, task bị xóa hoặc dự án bị lưu trữ trước khi quan sát được kết quả sẽ loại mẫu đó. Hoàn thành trước hoặc đúng hạn thuộc lớp `low`, trễ tối đa 24 giờ thuộc lớp `medium`, các trường hợp còn lại sau khi quan sát đủ thuộc lớp `high`. Dữ liệu chỉ dùng mã task và dự án cục bộ theo bản xuất cùng các đặc trưng cần thiết.
+
+Khi đủ mẫu, lệnh chốt `data/pms-222/dataset/snapshots.csv` trước khi bắt đầu huấn luyện và lưu kết quả trong `data/pms-222/evaluation/`. Báo cáo gồm SHA256 của CSV, số mẫu, seed, ma trận nhầm lẫn, macro-F1, precision/recall lớp `high`, average precision và khoảng bất định. Sau khi chọn ngưỡng trên validation, pipeline đối chiếu mô hình với baseline trên tập test thật. Chỉ ứng viên vượt cổng chất lượng mới có `risk_model.joblib`, phiên bản và SHA256. Cùng thư mục chạy sẽ dùng lại dữ liệu và kết quả đã chốt. Nhóm cần duyệt gói ứng viên trước khi đưa vào CI cho luồng cảnh báo.
+
+Để xuất CSV riêng, dùng `python -m scripts.export_task_snapshots --help`. Để đánh giá một CSV đã được duyệt, dùng `python scripts/train_snapshots.py --help`.
 
 ## Metadata và yếu tố ảnh hưởng (PMS-189, PMS-190)
 

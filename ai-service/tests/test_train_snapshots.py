@@ -41,6 +41,7 @@ def test_snapshot_features_match_runtime_and_outcome_is_used_only_for_label():
 
 @pytest.mark.parametrize("bad", [
     {"deadline_recorded_at": dt(9)},
+    {"due_at": dt(1)},
     {"completed_at": dt(0)},
     {"observed_through": dt(3)},
     {"progress_percent": "nan"},

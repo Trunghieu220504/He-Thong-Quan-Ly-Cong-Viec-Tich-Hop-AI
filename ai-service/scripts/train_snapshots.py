@@ -79,8 +79,8 @@ def parse_snapshots(raw: bytes) -> list[Snapshot]:
             observed_through = timestamp(row["observed_through"])
             done = timestamp(row["completed_at"]) if row["completed_at"] else None
             horizon = due + timedelta(hours=24)
-            if deadline_observed > as_of or as_of >= horizon:
-                raise ValueError("Deadline must be known at as_of and its outcome must still be in the future.")
+            if deadline_observed > as_of or as_of >= due:
+                raise ValueError("A future deadline must already be known at as_of.")
             if observed_through < horizon or (done and not as_of < done <= observed_through):
                 raise ValueError("Outcome follow-up is incomplete or the task was not open at as_of.")
             risk = "high"
@@ -153,7 +153,7 @@ def candidates_pass_minimum(scores: dict) -> bool:
             and scores["recall_high"]["value"] >= MIN_HIGH_RECALL)
 
 
-def evaluate_candidate(raw: bytes, source: str, validation_start: datetime, test_start: datetime):
+def describe_dataset(raw: bytes, source: str, validation_start: datetime, test_start: datetime):
     rows = parse_snapshots(raw)
     train, validation, test = split_snapshots(rows, validation_start, test_start)
     splits = {
@@ -171,15 +171,28 @@ def evaluate_candidate(raw: bytes, source: str, validation_start: datetime, test
         "high_precision_minimum": MIN_HIGH_PRECISION, "high_recall_minimum": MIN_HIGH_RECALL,
         "interval_assumption": "Wilson intervals treat task outcomes as independent; within-project correlation may widen uncertainty.",
     }
-    if any(split["class_counts"].get(level, 0) < MIN_PER_CLASS
-           for split in splits.values() for level in RISK_LEVELS):
+    return report, (train, validation, test)
+
+
+def missing_samples(report: dict) -> dict:
+    return {
+        name: {
+            level: max(0, MIN_PER_CLASS - split["class_counts"].get(level, 0)) for level in RISK_LEVELS
+        }
+        for name, split in report["splits"].items()
+    }
+
+
+def evaluate_candidate(raw: bytes, source: str, validation_start: datetime, test_start: datetime):
+    report, (train, validation, test) = describe_dataset(raw, source, validation_start, test_start)
+    if any(any(counts.values()) for counts in missing_samples(report).values()):
         return {**report, "status": "insufficient_data"}, None
 
     baseline = build()
     train_x, train_y = to_matrix([row.features for row in train])
     candidate = {
         **baseline,
-        "model_version": f"hgb-ordinal-snapshot-1-{digest[:12]}",
+        "model_version": f"hgb-ordinal-snapshot-1-{report['dataset_sha256'][:12]}",
         "trained_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "models": {"ge_medium": fit_binary(train_x, (train_y >= 1).astype(int)),
                    "ge_high": fit_binary(train_x, (train_y >= 2).astype(int))},
