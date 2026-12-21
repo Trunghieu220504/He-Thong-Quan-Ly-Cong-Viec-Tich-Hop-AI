@@ -116,7 +116,7 @@ export function AppSidebar({ onOpenCreateProject }: Props) {
         {/* Nhóm Spaces / Projects */}
         <div className="sidebar-nav-section">
           <div className="sidebar-section-header">
-            <span className="sidebar-section-title">Không gian dự án ({projects.length})</span>
+            <span className="sidebar-section-title">Không gian dự án ({projectsData?.totalCount ?? "…"})</span>
             <div className="sidebar-section-actions">
               <button
                 type="button"
@@ -145,7 +145,7 @@ export function AppSidebar({ onOpenCreateProject }: Props) {
                     key={proj.id}
                     to={`/projects/${proj.id}`}
                     className={`space-item ${isActive ? 'active' : ''}`}
-                    title={`${proj.name} (${proj.memberCount || 1} thành viên)`}
+                    title={`${proj.name} (${proj.memberCount} thành viên)`}
                   >
                     <span className={`space-avatar-circle ${colorClass}`}>
                       {proj.name.charAt(0).toUpperCase()}
@@ -161,7 +161,7 @@ export function AppSidebar({ onOpenCreateProject }: Props) {
             )}
 
             <Link to="/projects" className="sidebar-nav-sublink">
-              <span>Xem tất cả spaces ({projects.length})</span>
+              <span>Xem tất cả spaces ({projectsData?.totalCount ?? "…"})</span>
               <ChevronRightIcon />
             </Link>
           </div>

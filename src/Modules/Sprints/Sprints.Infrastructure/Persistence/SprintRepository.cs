@@ -27,4 +27,5 @@ internal sealed class SprintRepository(SprintsDbContext db) : ISprintRepository
             cancellationToken);
 
     public void Add(Sprint sprint) => db.Sprints.Add(sprint);
+    public void Remove(Sprint sprint) => db.Sprints.Remove(sprint);
 }

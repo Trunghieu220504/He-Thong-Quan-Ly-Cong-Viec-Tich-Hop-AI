@@ -1,58 +1,40 @@
 using System.Net.Mail;
 using Identity.Contracts;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Notifications.Application.Abstractions;
 
 namespace Notifications.Infrastructure.Email;
 
 public sealed class SmtpNotificationEmailSender(
     IConfiguration configuration,
-    IIdentityModuleApi identityApi,
-    ILogger<SmtpNotificationEmailSender> logger) : INotificationEmailSender
+    IIdentityModuleApi identityApi) : INotificationEmailSender
 {
-    public async Task SendTaskAssignedEmailAsync(
-        Guid recipientUserId,
-        string taskTitle,
-        string assignedByDisplayName,
-        Guid projectId,
-        Guid taskId,
-        CancellationToken ct = default)
+    public async Task SendAsync(Guid recipientUserId, string subject, string body, CancellationToken ct = default)
     {
-        try
+        if (!int.TryParse(configuration["Smtp:TimeoutSeconds"] ?? "5", out var timeoutSeconds)
+            || timeoutSeconds is < 1 or > 60)
+            throw new InvalidOperationException("Smtp:TimeoutSeconds must be between 1 and 60.");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+        var recipient = await identityApi.GetUserSummaryAsync(recipientUserId, timeout.Token);
+        if (recipient is null || !MailAddress.TryCreate(recipient.Email, out var address))
+            throw new PermanentEmailDeliveryException("Người nhận không có email hợp lệ.");
+
+        var smtpHost = configuration["Smtp:Host"] ?? "localhost";
+        var smtpPort = int.TryParse(configuration["Smtp:Port"], out var port) ? port : 1025;
+        var fromAddress = configuration["Smtp:From"] ?? "noreply@pmai.local";
+        using var client = new SmtpClient(smtpHost, smtpPort)
         {
-            if (!int.TryParse(configuration["Smtp:TimeoutSeconds"] ?? "5", out var timeoutSeconds)
-                || timeoutSeconds <= 0)
-                throw new InvalidOperationException("Smtp:TimeoutSeconds must be positive.");
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-
-            var recipient = await identityApi.GetUserSummaryAsync(recipientUserId, timeout.Token);
-            if (recipient is null || string.IsNullOrWhiteSpace(recipient.Email))
-                return;
-
-            var smtpHost = configuration["Smtp:Host"] ?? "localhost";
-            var smtpPort = int.TryParse(configuration["Smtp:Port"], out var port) ? port : 1025;
-            var fromAddress = configuration["Smtp:From"] ?? "noreply@pmai.local";
-
-            using var client = new SmtpClient(smtpHost, smtpPort)
-            {
-                EnableSsl = false,
-                DeliveryMethod = SmtpDeliveryMethod.Network
-            };
-
-            using var message = new MailMessage(fromAddress, recipient.Email)
-            {
-                Subject = $"[PMAI] Bạn được giao công việc: {taskTitle}",
-                Body = $"Xin chào {recipient.DisplayName},\n\n{assignedByDisplayName} đã giao công việc \"{taskTitle}\" cho bạn."
-            };
-
-            await client.SendMailAsync(message, timeout.Token);
-        }
-        catch (Exception ex)
+            EnableSsl = false,
+            Timeout = timeoutSeconds * 1000,
+            DeliveryMethod = SmtpDeliveryMethod.Network
+        };
+        using var message = new MailMessage(new MailAddress(fromAddress), address)
         {
-            logger.LogWarning(ex, "Gửi email thông báo qua MailHog thất bại cho UserId {UserId}.", recipientUserId);
-        }
+            Subject = subject,
+            Body = $"Xin chào {recipient.DisplayName},\n\n{body}"
+        };
+        await client.SendMailAsync(message, timeout.Token);
     }
 }

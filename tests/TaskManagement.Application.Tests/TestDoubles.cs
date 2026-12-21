@@ -55,15 +55,24 @@ internal sealed class TaskEventFixture : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(operation))
     };
 
-    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, CancellationToken ct = default, int? expectedVersion = null) =>
+    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, CancellationToken ct = default) =>
+        AssignAsync(assignee, Task.Version, ct);
+
+    public Task<Result<TaskDto>> AssignAsync(Guid? assignee, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<AssignTaskCommandHandler>(_services)
             .Handle(new AssignTaskCommand(Task.Id, ActorId, assignee, expectedVersion), ct);
 
-    public Task<Result<TaskDto>> StatusAsync(string status, CancellationToken ct = default, int? expectedVersion = null) =>
+    public Task<Result<TaskDto>> StatusAsync(string status, CancellationToken ct = default) =>
+        StatusAsync(status, Task.Version, ct);
+
+    public Task<Result<TaskDto>> StatusAsync(string status, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<ChangeTaskStatusCommandHandler>(_services)
             .Handle(new ChangeTaskStatusCommand(Task.Id, ActorId, status, expectedVersion), ct);
 
-    public Task<Result<TaskDto>> UpdateAsync(string title, int? expectedVersion = null, CancellationToken ct = default) =>
+    public Task<Result<TaskDto>> UpdateAsync(string title, CancellationToken ct = default) =>
+        UpdateAsync(title, Task.Version, ct);
+
+    public Task<Result<TaskDto>> UpdateAsync(string title, int? expectedVersion, CancellationToken ct = default) =>
         ActivatorUtilities.CreateInstance<UpdateTaskCommandHandler>(_services)
             .Handle(new UpdateTaskCommand(Task.Id, ActorId, title, null, "High", null, null, 0, expectedVersion), ct);
 
@@ -85,13 +94,34 @@ internal sealed class FakeTaskRepository : ITaskRepository
     public Task<ProjectTask?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Tasks.SingleOrDefault(t => t.Id == id && !t.IsDeleted)); // như query filter xóa mềm của EF
     public void Add(ProjectTask task) => Tasks.Add(task);
+    public Task<bool> HasChildrenAsync(Guid id, bool openOnly, CancellationToken ct) =>
+        Task.FromResult(Tasks.Any(t => !t.IsDeleted && t.ParentTaskId == id && (!openOnly || t.Status != ProjectTaskStatus.Done)));
+    public Task<Guid[]> GetAssignedUserIdsAsync(Guid projectId, CancellationToken cancellationToken) =>
+        Task.FromResult(Tasks.Where(t => t.ProjectId == projectId && !t.IsDeleted).Select(t => t.AssigneeId).OfType<Guid>().Distinct().ToArray());
     public Task<(IReadOnlyList<ProjectTask> Items, int TotalCount)> GetPageByProjectAsync(
-        Guid projectId, ProjectTaskStatus? status, int page, int pageSize,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        Guid projectId, ProjectTaskStatus? status, TaskPriority? priority, Guid? assigneeId,
+        string? search, DateTime? dueFrom, DateTime? dueTo, string? label, int page, int pageSize,
+        CancellationToken cancellationToken = default, Guid[]? searchAssignees = null)
+    {
+        var matching = Tasks.Where(task => task.ProjectId == projectId && !task.IsDeleted
+            && (status is null || task.Status == status)
+            && (priority is null || task.Priority == priority)
+            && (assigneeId is null || task.AssigneeId == assigneeId)
+            && (string.IsNullOrWhiteSpace(search) || task.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || (task.AssigneeId.HasValue && searchAssignees?.Contains(task.AssigneeId.Value) == true)
+                || task.Id.ToString().Contains(search, StringComparison.OrdinalIgnoreCase)
+                || task.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
+            && (dueFrom is null || task.DueDate >= dueFrom)
+            && (dueTo is null || task.DueDate <= dueTo)
+            && (string.IsNullOrWhiteSpace(label) || task.Labels.Contains(label, StringComparer.OrdinalIgnoreCase))).ToArray();
+        return Task.FromResult<(IReadOnlyList<ProjectTask>, int)>((matching.Skip((page - 1) * pageSize)
+            .Take(pageSize).ToArray(), matching.Length));
+    }
 }
 
 internal sealed class FakeTaskUnitOfWork : ITaskManagementUnitOfWork
 {
+    public void AddAuditEntry(TaskAuditEntry entry) { }
     public int SuccessfulSaves { get; private set; }
     public Exception? Failure { get; set; }
     public List<string> Operations { get; } = [];
@@ -156,6 +186,10 @@ internal sealed class FakeProjectsApi : IProjectsModuleApi
 internal sealed class FakeIdentityApi : IIdentityModuleApi
 {
     public Task<bool> UserExistsAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public Task<IReadOnlyDictionary<Guid, UserSummary>> GetUserSummariesAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
     public Task<UserSummary?> GetUserSummaryAsync(Guid userId, CancellationToken cancellationToken = default) =>
         Task.FromResult<UserSummary?>(new UserSummary(userId, "member@example.test", "Member"));
 }

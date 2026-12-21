@@ -10,12 +10,27 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
     public const string Schema = "notifications";
 
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationDelivery> Deliveries => Set<NotificationDelivery>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.HasDefaultSchema(Schema);
+
+        modelBuilder.Entity<NotificationDelivery>(builder =>
+        {
+            builder.ToTable("notification_deliveries");
+            builder.HasKey(x => x.Id);
+            builder.Property(x => x.Id).ValueGeneratedNever();
+            builder.Property(x => x.Channel).HasConversion<string>().HasMaxLength(16);
+            builder.Property(x => x.LeaseId).IsConcurrencyToken();
+            builder.Property(x => x.LastError).HasMaxLength(1000);
+            builder.HasIndex(x => new { x.NotificationId, x.Channel }).IsUnique();
+            builder.HasIndex(x => x.NextAttemptAtUtc)
+                .HasFilter("\"CompletedAtUtc\" IS NULL AND \"AbandonedAtUtc\" IS NULL");
+            builder.HasOne(x => x.Notification).WithMany().HasForeignKey(x => x.NotificationId);
+        });
 
         modelBuilder.Entity<Notification>(builder =>
         {

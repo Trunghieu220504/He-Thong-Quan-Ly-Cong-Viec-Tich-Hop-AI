@@ -8,6 +8,7 @@ export interface ProjectSummary {
   myRole: ProjectRole
   memberCount: number
   createdAt: string
+  archivedAt?: string | null
 }
 
 export interface ProjectMember {
@@ -19,23 +20,35 @@ export interface ProjectMember {
 
 export interface ProjectDetail {
   id: string
+  archivedAt?: string | null
   name: string
   description?: string
   ownerId: string
   myRole: ProjectRole
   createdAt: string
   updatedAt?: string
+  startDate?: string | null
+  endDate?: string | null
   members: ProjectMember[]
 }
 
 export interface CreateProjectRequest {
   name: string
   description?: string
+  startDate?: string | null
+  endDate?: string | null
 }
 
-export interface AddMemberRequest {
-  userId: string
-  role: ProjectRole
+export type AddMemberRequest = { role: ProjectRole } & ({ userId: string; email?: never } | { email: string; userId?: never })
+
+export type MilestoneStatus = 'Planned' | 'InProgress' | 'Completed'
+
+export interface ProjectMilestone {
+  id: string
+  name: string
+  dueDate: string
+  status: MilestoneStatus
+  taskIds: string[]
 }
 
 export interface ProjectsListResponse {

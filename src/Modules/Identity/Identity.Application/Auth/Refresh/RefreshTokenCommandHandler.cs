@@ -1,12 +1,16 @@
 using Application.Abstractions.CQRS;
 using Identity.Application.Abstractions;
 using SharedKernel;
+using Identity.Domain;
+using Identity.Application.Auth;
 
 namespace Identity.Application.Auth.Refresh;
 
 public sealed class RefreshTokenCommandHandler(
     IUserRepository users,
-    IJwtTokenGenerator tokenGenerator)
+    IJwtTokenGenerator tokenGenerator,
+    IRefreshSessionRepository sessions,
+    IIdentityUnitOfWork unitOfWork)
     : ICommandHandler<RefreshTokenCommand, Result<AuthTokens>>
 {
     private const string InvalidToken = "Refresh token không hợp lệ hoặc đã hết hạn.";
@@ -16,14 +20,34 @@ public sealed class RefreshTokenCommandHandler(
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
             return Result<AuthTokens>.ValidationFailure("Refresh token không được để trống.");
 
-        var userId = tokenGenerator.ValidateRefreshToken(request.RefreshToken);
-        if (userId is null)
+        var claims = tokenGenerator.ValidateRefreshToken(request.RefreshToken);
+        if (claims is null)
             return Result<AuthTokens>.Failure(InvalidToken);
 
-        var user = await users.GetByIdAsync(userId.Value, cancellationToken);
+        var session = await sessions.GetByTokenHashAsync(TokenHash.Compute(request.RefreshToken), cancellationToken);
+        if (session is null || session.UserId != claims.UserId || !session.IsActive(DateTime.UtcNow))
+            return Result<AuthTokens>.Failure(InvalidToken);
+
+        var user = await users.GetByIdAsync(claims.UserId, cancellationToken);
         if (user is null)
             return Result<AuthTokens>.Failure(InvalidToken);
 
-        return Result<AuthTokens>.Success(tokenGenerator.Generate(user));
+        var tokens = tokenGenerator.Generate(user);
+        var nextClaims = tokenGenerator.ValidateRefreshToken(tokens.RefreshToken);
+        if (nextClaims is null)
+            return Result<AuthTokens>.Failure(InvalidToken);
+
+        var next = RefreshSession.Create(user.Id, TokenHash.Compute(tokens.RefreshToken), nextClaims.ExpiresAtUtc);
+        session.Revoke(next.Id);
+        sessions.Add(next);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (RefreshSessionConcurrencyException)
+        {
+            return Result<AuthTokens>.Failure(InvalidToken);
+        }
+        return Result<AuthTokens>.Success(tokens);
     }
 }

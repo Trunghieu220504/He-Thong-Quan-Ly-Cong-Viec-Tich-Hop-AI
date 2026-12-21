@@ -1,6 +1,8 @@
 using Application.Abstractions.CQRS;
 using SharedKernel;
 
+using TaskManagement.Domain.Entities;
+
 namespace TaskManagement.Application.Tasks.CreateTask;
 
 public sealed record CreateTaskCommand(
@@ -10,5 +12,6 @@ public sealed record CreateTaskCommand(
     string? Description,
     string Priority,
     Guid? AssigneeId,
-    DateTime? DueDate, double? EstimatedHours = null, int ProgressPercent = 0)
+    DateTime? DueDate, double? EstimatedHours = null, int ProgressPercent = 0,
+    IReadOnlyCollection<string>? Labels = null, IReadOnlyList<TaskChecklistItem>? Subtasks = null)
     : ICommand<Result<TaskDto>>;

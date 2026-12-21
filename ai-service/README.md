@@ -37,7 +37,7 @@ Response (chỉ thêm field so với Tuần 4; .NET bỏ qua field chưa dùng):
 | Thuật toán | Hai `HistGradientBoostingClassifier` cho P(rủi ro ≥ medium) và P(rủi ro ≥ high), có ràng buộc đơn điệu: gần hạn hơn, tiến độ thấp hơn hoặc nhiều giờ hơn thì rủi ro không giảm |
 | Cổng chất lượng | trên tập kiểm tra cố định: accuracy ≥ 0,90; recall `high` ≥ 0,90; recall `medium` ≥ 0,60 (khai báo ở `QUALITY_GATES` trong `scripts/train.py`) |
 
-File mô hình (`models/risk_model.joblib`) và dữ liệu (`data/`) **không commit**: sinh lại được bằng script, seed cố định. Chỉ nạp file mô hình do `scripts/train.py` tạo (joblib dùng pickle).
+File mô hình (`models/risk_model.joblib`) và dữ liệu (`data/`) **không commit**: sinh lại được bằng script, seed cố định. Chỉ nạp file mô hình do quy trình huấn luyện tin cậy tạo (joblib dùng pickle).
 
 ## Chạy trên máy
 
@@ -67,3 +67,29 @@ python -m pytest
 ## Docker
 
 `Dockerfile` chạy `scripts/train.py` lúc build: không đạt cổng chất lượng thì build dừng. Container chỉ báo healthy khi `/health/ready` trả 200, tức là mô hình đã nạp.
+
+## Dữ liệu lịch sử PostgreSQL (PMS-188)
+
+Chạy offline trong thư mục ai-service, với biến môi trường TASK_HISTORY_DSN trỏ tới tài khoản PostgreSQL chỉ đọc đã được cấp quyền. Script mở transaction read-only và ghi CSV mới trong data/ (được bỏ qua bởi Git và Docker). CSV chỉ chứa số ngày từ ngày tạo đến hạn và nhãn. Không xuất ID, tiêu đề, mô tả, tên, email hay ngày tháng gốc.
+
+```bash
+python -m pip install "psycopg[binary]>=3.2,<4"
+python scripts/export_task_history.py --output data/task_history.csv
+python scripts/train_history.py --dataset data/task_history.csv
+```
+
+Nhãn lấy theo sự kiện Done gần nhất của task hiện đã hoàn thành: đúng hạn là low, trễ tối đa 24 giờ là medium, trễ hơn là high. Bỏ qua task đã xóa, thiếu hạn hoặc thiếu sự kiện Done. Hạn hiện tại có thể khác hạn khi tạo vì schema chưa lưu lịch sử thay đổi hạn. Giờ ước tính và tiến độ để trống vì không có snapshot lúc tạo. Kết quả chỉ phản ánh tập task đã hoàn thành có lịch sử Outbox, chưa đại diện cho task đang làm hoặc dữ liệu production.
+
+| Mô hình | Nguồn đánh giá | Accuracy | Recall high |
+|---|---|---:|---:|
+| Baseline mô phỏng | Tập kiểm tra mô phỏng cố định | 0,9720 | 0,9790 |
+| Baseline mô phỏng | Cùng tập holdout PostgreSQL | Chờ dữ liệu đủ điều kiện | Chờ dữ liệu đủ điều kiện |
+| Ứng viên lịch sử | Cùng tập holdout PostgreSQL | Chờ dữ liệu đủ điều kiện | Chờ dữ liệu đủ điều kiện |
+
+Script yêu cầu tối thiểu 20 mẫu mỗi lớp, chia holdout 25% có phân tầng, seed 42 và in báo cáo JSON cho cả hai mô hình trên cùng holdout. Khi thiếu mẫu hoặc accuracy/recall high giảm, script thoát mã 2 và không xuất ứng viên. Hai số mô phỏng ở bảng không dùng làm chuẩn so sánh trực tiếp với số đo PostgreSQL. Kiểm tra báo cáo trước khi chọn ứng viên đã xuất bằng MODEL_PATH. Build Docker mặc định huấn luyện baseline mà không cần DB hoặc CSV riêng.
+
+## Metadata và yếu tố ảnh hưởng (PMS-189, PMS-190)
+
+GET /model-info trả model_version, trained_at_utc, data_source và metrics của model đang nạp. Khi chưa nạp được model, endpoint trả 503. GET /health/ready giữ nguyên model_loaded. Bộ pytest trong CI vẫn chạy cổng accuracy và tính đơn điệu.
+
+POST /predict-delay giữ các trường hiện có và thêm top_factors. API RiskAI .NET chuyển tiếp thành topFactors. Mỗi phần tử có feature và impact, là chênh lệch điểm rủi ro kỳ vọng so với khi thay riêng biến đó bằng mốc tham chiếu (8 giờ, 7 ngày hoặc 50% tiến độ). Tính lại các biến dẫn xuất, bỏ qua biến thiếu và tác động bằng 0, sắp theo độ lớn tác động. Số dương đẩy dự đoán theo hướng rủi ro cao hơn và số âm theo hướng thấp hơn. Đây là giải thích cục bộ của mô hình theo mốc tham chiếu.

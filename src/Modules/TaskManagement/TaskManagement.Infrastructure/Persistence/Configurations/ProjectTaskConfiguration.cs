@@ -14,6 +14,7 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
 
         // ProjectId, AssigneeId, CreatedBy chỉ là Guid tham chiếu: không FK sang schema của module khác.
         builder.Property(t => t.ProjectId).IsRequired();
+        builder.HasOne<ProjectTask>().WithMany().HasForeignKey(t => t.ParentTaskId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(t => t.Title).HasMaxLength(ProjectTask.TitleMaxLength).IsRequired();
         builder.Property(t => t.Description).HasMaxLength(ProjectTask.DescriptionMaxLength);
         builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
@@ -22,6 +23,9 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
         builder.Property(t => t.DueDate);
         builder.Property(t => t.EstimatedHours);
         builder.Property(t => t.ProgressPercent).HasDefaultValue(0);
+        builder.Ignore(t => t.Subtasks);
+        builder.Property(t => t.ChecklistJson).HasDefaultValue("[]").IsRequired();
+        builder.Property(t => t.LabelsCsv).HasMaxLength(2000).HasDefaultValue(string.Empty).IsRequired();
         builder.Property(t => t.CreatedBy).IsRequired();
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.Property(t => t.UpdatedAt);
@@ -38,6 +42,7 @@ internal sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<Projec
 
         builder.HasIndex(t => new { t.ProjectId, t.Status });
         builder.HasIndex(t => t.AssigneeId);
+        builder.HasIndex(t => t.DueDate);
 
         builder.Ignore(t => t.DomainEvents);
     }

@@ -896,7 +896,7 @@ body {
 .avatar-blue { background-color: #0052cc; }
 .avatar-purple { background-color: #5243aa; }
 
-:is(.filter-dropdown-select, .add-column-toggle-btn, .ghost-icon-button) {
+:is(.filter-dropdown-select, .ghost-icon-button) {
   height: 32px;
   padding: 0 10px;
   border-radius: 4px;
@@ -912,7 +912,7 @@ body {
   transition: background-color 0.15s ease;
 }
 
-:is(.filter-dropdown-select, .add-column-toggle-btn, .ghost-icon-button):hover {
+:is(.filter-dropdown-select, .ghost-icon-button):hover {
   background-color: rgba(9, 30, 66, 0.04);
 }
 
@@ -1226,7 +1226,11 @@ body {
   flex-shrink: 0;
 }
 
+.board-sprint-summary { display: grid; gap: 4px; font-size: 0.85rem; }
+
+.task-meta-left-group { min-width: 0; flex-wrap: wrap; }
 .task-key-label {
+  overflow-wrap: anywhere;
   font-size: 0.76rem;
   font-weight: 500;
   color: var(--jira-text-muted);
@@ -2292,4 +2296,40 @@ body {
   .header-brand-section, .header-actions-section { gap: 8px; }
   .app-sidebar { position: fixed; top: 56px; bottom: 0; left: 0; z-index: 90; box-shadow: var(--jira-shadow-card-hover); }
   .sidebar-collapse-edge-btn { opacity: 1; }
+}
+
+.task-planning-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.task-planning-fields legend { padding: 0 4px; font-weight: 600; }
+.task-checklist-heading, .task-checklist-row, .task-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.task-checklist-row label { flex: 1; min-width: 0; margin: 0; }
+.task-pagination { justify-content: center; flex-wrap: wrap; padding: 12px; }
+@media (max-width: 520px) {
+  .task-planning-fields .form-grid-row { grid-template-columns: 1fr; }
+}
+.task-plan-summary { display: flex; flex-wrap: wrap; gap: 8px; font-size: .85rem; overflow-wrap: anywhere; }
+
+.task-create-dialog .modal-body {
+  max-height: calc(90dvh - 132px);
+  overflow-y: auto;
+}
+
+@media (max-width: 600px) {
+  .app-workspace-body .app-main-content { min-width: 0; }
+  .board-page-main-wrapper .kanban-columns-container { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .board-page-main-wrapper .kanban-column-wrapper { width: 100%; min-width: 0; }
+  .board-toolbar-strip, .space-headline-row, .view-mode-tabs-bar { flex-wrap: wrap; }
+  .task-detail-modal { max-width: 100%; }
 }

@@ -16,6 +16,8 @@ public sealed class GetProjectRisksQueryHandler(IProjectsModuleApi projects, ITa
             return Result<ProjectRisksDto>.NotFound("Không tìm thấy dự án.");
         if (await projects.GetMemberRoleAsync(request.ProjectId, request.UserId, ct) is null)
             return Result<ProjectRisksDto>.Forbidden("Bạn không phải thành viên của dự án này.");
+        if (!await projects.IsProjectActiveAsync(request.ProjectId, ct))
+            return Result<ProjectRisksDto>.Conflict("Dự án đã lưu trữ.");
         var rows = await tasks.GetProjectTasksAsync(request.ProjectId, ct);
         var now = clock.GetUtcNow();
         var results = new TaskRiskDto[rows.Count];
@@ -28,7 +30,7 @@ public sealed class GetProjectRisksQueryHandler(IProjectsModuleApi projects, ITa
                     var task = rows[index];
                     var prediction = await ai.PredictAsync(new(task.Id, task.EstimatedHours,
                         GetTaskRiskQueryHandler.DaysUntilDue(task.DueDate, now), task.ProgressPercent), token);
-                    results[index] = new(task.Id, prediction.Risk, GetTaskRiskQueryHandler.Source);
+                    results[index] = TaskRiskDto.FromPrediction(prediction, GetTaskRiskQueryHandler.Source);
                 });
             return Result<ProjectRisksDto>.Success(new(request.ProjectId, results));
         }

@@ -63,12 +63,19 @@ try {
     Check 'no JWT' GET "/api/tasks/$($task.id)" $null $null 401 | Out-Null
     Check 'outside project' GET "/api/projects/$id/tasks" $outside.token $null 403 | Out-Null
     Check 'viewer edit denied' PATCH "/api/tasks/$($task.id)/status" $c.token @{ status='InProgress' } 403 | Out-Null
-    Check 'invalid enum' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Invalid' } 400 | Out-Null
-    Check 'change status' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='InProgress' } 200 | Out-Null
+    Check 'missing version denied' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='InProgress' } 400 | Out-Null
+    Check 'nonpositive version denied' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='InProgress'; version=0 } 400 | Out-Null
+    Check 'invalid enum' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Invalid'; version=$task.version } 400 | Out-Null
+    $originalVersion = $task.version
+    $task = Check 'change status' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='InProgress'; version=$task.version } 200
+    Check 'stale version denied' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Done'; version=$originalVersion } 409 | Out-Null
+    $persisted = Check 'read after rejected edit' GET "/api/tasks/$($task.id)" $b.token $null 200
+    if ($persisted.status -ne 'InProgress' -or $persisted.version -ne $task.version) { throw 'Rejected edit changed task state' }
     if ($Mode -eq 'Week5') {
         Wait-Notification $a.token $task.id 'TaskStatusChanged' | Out-Null
-        $edit = @{ title='Edited smoke task'; description='Updated'; priority='High'; dueDate=$null; estimatedHours=12; progressPercent=50 }
+        $edit = @{ title='Edited smoke task'; description='Updated'; priority='High'; dueDate=$null; estimatedHours=12; progressPercent=50; version=$task.version }
         $updated = Check 'owner edits task' PUT "/api/tasks/$($task.id)" $a.token $edit 200
+        $task = $updated
         if ($updated.estimatedHours -ne 12 -or $updated.progressPercent -ne 50) { throw 'Task edit was not persisted' }
         $persisted = Check 'read edited task' GET "/api/tasks/$($task.id)" $b.token $null 200
         if ($persisted.title -ne $edit.title -or $persisted.description -ne $edit.description -or $persisted.priority -ne $edit.priority -or $persisted.estimatedHours -ne 12 -or $persisted.progressPercent -ne 50) { throw 'GET task does not match persisted edit' }
@@ -84,25 +91,55 @@ try {
     $riskStatus = if ($AiState -eq 'Available') { 200 } else { 503 }
     $risk = Check "risk AI $AiState" GET "/api/tasks/$($task.id)/risk" $a.token $null $riskStatus
     if ($AiState -eq 'Available' -and $risk.risk -notin @('low','medium','high')) { throw 'Invalid risk label' }
+    $risksPath = "/api/projects/$id/risks"
+    Check 'project risks without JWT' GET $risksPath $null $null 401 | Out-Null
+    Check 'project risks outside project' GET $risksPath $outside.token $null 403 | Out-Null
+    Check 'project risks unknown project' GET "/api/projects/$([guid]::NewGuid())/risks" $b.token $null 404 | Out-Null
+    $risks = Check "member project risks, AI $AiState" GET $risksPath $b.token $null $riskStatus
+    if ($AiState -eq 'Available') {
+        $items = @($risks.items)
+        if ($risks.projectId -ne $id -or $items.Count -ne 1 -or $items[0].taskId -ne $task.id -or $items[0].risk -ne $risk.risk) {
+            throw 'Project risks do not match the task and its single-task prediction'
+        }
+    }
     $start = [DateTime]::UtcNow.Date.ToString('yyyy-MM-ddTHH:mm:ssZ')
     $end = [DateTime]::UtcNow.Date.AddDays(7).ToString('yyyy-MM-ddTHH:mm:ssZ')
     $sprint = Check 'create sprint' POST "/api/projects/$id/sprints" $a.token @{ name='Smoke sprint'; goal='Verify integration'; startDate=$start; endDate=$end } 201
     Check 'start sprint' POST "/api/sprints/$($sprint.id)/start" $a.token $null 200 | Out-Null
     Check 'add sprint task' POST "/api/sprints/$($sprint.id)/tasks" $a.token @{ taskId=$task.id } 201 | Out-Null
-    Check 'complete task' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Done' } 200 | Out-Null
+    Check 'complete task' PATCH "/api/tasks/$($task.id)/status" $b.token @{ status='Done'; version=$task.version } 200 | Out-Null
     $burndown = Check 'burndown' GET "/api/sprints/$($sprint.id)/burndown" $a.token $null 200
     if ($burndown.totalTasks -ne 1 -or $burndown.completedTasks -ne 1 -or $burndown.remainingTasks -ne 0) { throw 'Expected burndown 1/1/0' }
     Check 'complete sprint' POST "/api/sprints/$($sprint.id)/complete" $a.token $null 200 | Out-Null
+    Check 'dashboard without JWT' GET "/api/projects/$id/dashboard" $null $null 401 | Out-Null
+    Check 'dashboard outside project' GET "/api/projects/$id/dashboard" $outside.token $null 403 | Out-Null
+    Check 'dashboard unknown project' GET "/api/projects/$([guid]::NewGuid())/dashboard" $a.token $null 404 | Out-Null
+    $viewerDashboard = Check 'viewer dashboard access' GET "/api/projects/$id/dashboard" $c.token $null 200
+    if ($viewerDashboard.projectId -ne $id -or $viewerDashboard.tasks.total -ne 1 -or $viewerDashboard.tasks.done -ne 1) { throw 'Viewer dashboard mismatch' }
+    $dashboard = Check 'member dashboard' GET "/api/projects/$id/dashboard" $b.token $null 200
+    if ($dashboard.tasks.total -ne 1 -or $dashboard.tasks.done -ne 1 -or $dashboard.tasks.todo -ne 0 -or $dashboard.tasks.inProgress -ne 0 -or $dashboard.tasks.overdue -ne 0 -or $dashboard.tasks.completionPercent -ne 100) { throw 'Dashboard totals mismatch' }
+    $assignee = @($dashboard.byAssignee | Where-Object { $_.assigneeId -eq $b.id })
+    if ($assignee.Count -ne 1 -or $assignee[0].total -ne 1 -or $assignee[0].done -ne 1 -or $assignee[0].displayName -ne 'member') { throw 'Dashboard assignee totals mismatch' }
+    $reportEnd = [DateTime]::UtcNow.Date
+    $reportStart = $reportEnd.AddDays(-1).ToString('yyyy-MM-dd')
+    $reportPath = "/api/projects/$id/reports/weekly?start=$reportStart&end=$($reportEnd.ToString('yyyy-MM-dd'))&timeZone=UTC"
+    Check 'weekly report outside project' GET "$reportPath&format=pdf" $outside.token $null 403 | Out-Null
+    $weekly = Check 'viewer weekly report from PostgreSQL history' GET $reportPath $c.token $null 200
+    $recordedTask = @($weekly.snapshot.tasks)
+    $daily = @($weekly.snapshot.burndown | Where-Object { $_.sprintId -eq $sprint.id }) | Select-Object -Last 1
+    if ($recordedTask.Count -ne $dashboard.tasks.total -or $recordedTask[0].id -ne $task.id -or $weekly.snapshot.totals.completed -ne $dashboard.tasks.done) {
+        throw 'Weekly report did not match the observed task and dashboard counts'
+    }
+    if ($null -eq $daily -or $daily.inScope -ne $burndown.totalTasks -or $daily.completed -ne $burndown.completedTasks) {
+        throw 'Weekly report did not match persisted sprint progress'
+    }
+    $exportHeaders = @{ Authorization = "Bearer $($c.token)" }
+    $csv = Invoke-WebRequest -Uri "$base$reportPath&format=csv" -Headers $exportHeaders -TimeoutSec 30
+    if ($csv.Headers['Content-Type'] -notmatch 'text/csv' -or $csv.Content -notmatch [regex]::Escape($task.id)) { throw 'Weekly CSV omitted the recorded task' }
+    $pdf = Invoke-WebRequest -Uri "$base$reportPath&format=pdf" -Headers $exportHeaders -TimeoutSec 30
+    if ($pdf.Headers['Content-Type'] -notmatch 'application/pdf' -or [Text.Encoding]::ASCII.GetString($pdf.RawContentStream.ToArray(), 0, 5) -ne '%PDF-') { throw 'Weekly PDF did not render' }
+    Write-Host 'PASS weekly report CSV and PDF'
     if ($Mode -eq 'Week5') {
-        Check 'dashboard without JWT' GET "/api/projects/$id/dashboard" $null $null 401 | Out-Null
-        Check 'dashboard outside project' GET "/api/projects/$id/dashboard" $outside.token $null 403 | Out-Null
-        Check 'dashboard unknown project' GET "/api/projects/$([guid]::NewGuid())/dashboard" $a.token $null 404 | Out-Null
-        $viewerDashboard = Check 'viewer dashboard access' GET "/api/projects/$id/dashboard" $c.token $null 200
-        if ($viewerDashboard.projectId -ne $id -or $viewerDashboard.tasks.total -ne 1 -or $viewerDashboard.tasks.done -ne 1) { throw 'Viewer dashboard mismatch' }
-        $dashboard = Check 'dashboard' GET "/api/projects/$id/dashboard" $a.token $null 200
-        if ($dashboard.tasks.total -ne 1 -or $dashboard.tasks.done -ne 1 -or $dashboard.tasks.todo -ne 0 -or $dashboard.tasks.inProgress -ne 0 -or $dashboard.tasks.overdue -ne 0 -or $dashboard.tasks.completionPercent -ne 100) { throw 'Dashboard totals mismatch' }
-        $assignee = @($dashboard.byAssignee | Where-Object { $_.assigneeId -eq $b.id })
-        if ($assignee.Count -ne 1 -or $assignee[0].total -ne 1 -or $assignee[0].done -ne 1) { throw 'Dashboard assignee totals mismatch' }
         $completed = Check 'read completed task' GET "/api/tasks/$($task.id)" $a.token $null 200
         if ($completed.progressPercent -ne 100) { throw 'Done must set progressPercent to 100' }
     }

@@ -7,7 +7,10 @@ public sealed record ProjectSummaryDto(
     Guid OwnerId,
     string MyRole,
     int MemberCount,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    DateTime? StartDate = null,
+    DateTime? EndDate = null,
+    DateTime? ArchivedAt = null);
 
 public sealed record ProjectMemberDto(
     Guid UserId,
@@ -23,6 +26,9 @@ public sealed record ProjectDetailDto(
     string MyRole,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
-    IReadOnlyList<ProjectMemberDto> Members);
+    IReadOnlyList<ProjectMemberDto> Members,
+    DateTime? StartDate = null,
+    DateTime? EndDate = null,
+    DateTime? ArchivedAt = null);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);

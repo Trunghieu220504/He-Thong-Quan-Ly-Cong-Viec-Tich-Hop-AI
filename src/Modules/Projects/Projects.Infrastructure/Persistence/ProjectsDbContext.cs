@@ -22,6 +22,10 @@ public sealed class ProjectsDbContext : BaseDbContext, IProjectsUnitOfWork
         {
             return await base.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ProjectConcurrencyException(ex);
+        }
         catch (DbUpdateException ex) when (
             ex.InnerException is PostgresException { SqlState: UniqueViolation, ConstraintName: "IX_project_members_ProjectId_UserId" })
         {

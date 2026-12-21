@@ -10,8 +10,10 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '../api/client.ts'
+import { getProjectDashboard } from '../api/dashboard.ts'
 import { getProject } from '../api/projects.ts'
-import { getTasks, updateTaskStatus } from '../api/tasks.ts'
+import { getTaskPage, updateTaskStatus } from '../api/tasks.ts'
 import { CreateTaskModal } from '../components/CreateTaskModal.tsx'
 import { KanbanColumn } from '../components/KanbanColumn.tsx'
 import { ProjectMembersModal } from '../components/ProjectMembersModal.tsx'
@@ -28,22 +30,30 @@ import {
 } from '../components/AppIcons.tsx'
 import { useAuthStore } from '../stores/authStore.ts'
 
-interface BoardColumnConfig {
-  id: string
-  title: string
-  isCollapsed?: boolean
-  isCustom?: boolean
-}
-
-const DEFAULT_COLUMNS: BoardColumnConfig[] = [
-  { id: 'Todo', title: 'To Do', isCollapsed: false },
-  { id: 'InProgress', title: 'In Progress', isCollapsed: false },
-  { id: 'InReview', title: 'In Review', isCollapsed: false },
-  { id: 'Done', title: 'Done', isCollapsed: false },
+const BOARD_COLUMNS: { id: TaskStatus; title: string }[] = [
+  { id: 'Todo', title: 'To Do' },
+  { id: 'InProgress', title: 'In Progress' },
+  { id: 'Done', title: 'Done' },
 ]
+
+function readCollapsedColumns(storageKey: string): TaskStatus[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
+    if (Array.isArray(saved)) {
+      return BOARD_COLUMNS.filter(({ id }) => saved.some((col) => col?.id === id && col.isCollapsed === true)).map(({ id }) => id)
+    }
+  } catch {
+    // Use the expanded board when browser storage is unavailable or invalid.
+  }
+  return []
+}
 
 export function ProjectBoardPage() {
   const { projectId } = useParams<{ projectId: string }>()
+  return projectId ? <ProjectBoard key={projectId} projectId={projectId} /> : null
+}
+
+function ProjectBoard({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
 
@@ -55,30 +65,32 @@ export function ProjectBoardPage() {
   const [activeTask, setActiveTask] = useState<TaskItem | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  // Cấu hình cột linh hoạt theo từng project
   const columnsStorageKey = `pmai_board_cols_${projectId}`
-  const [columns, setColumns] = useState<BoardColumnConfig[]>(() => {
-    try {
-      const raw = localStorage.getItem(columnsStorageKey)
-      if (raw) return JSON.parse(raw)
-    } catch {}
-    return DEFAULT_COLUMNS
-  })
-
-  // State thêm cột mới linh hoạt
-  const [isAddingColumn, setIsAddingColumn] = useState(false)
-  const [newColumnTitle, setNewColumnTitle] = useState('')
+  const [collapsed, setCollapsed] = useState(() => readCollapsedColumns(columnsStorageKey))
 
   // Bộ lọc linh hoạt: Từ khóa, Thành viên được chọn, Bộ lọc nhanh
   const [searchKeyword, setSearchKeyword] = useState('')
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string | null>(null)
-  const [quickFilter, setQuickFilter] = useState<'all' | 'my' | 'high_priority' | 'high_risk'>('all')
+  const [quickFilter, setQuickFilter] = useState<'all' | 'my' | 'high_priority'>('all')
 
+  const [label, setLabel] = useState('')
+  const [page, setPage] = useState(1)
+  const [filters, setFilters] = useState({ search: '', label: '' })
   useEffect(() => {
-    if (projectId) {
-      localStorage.setItem(columnsStorageKey, JSON.stringify(columns))
-    }
-  }, [columns, columnsStorageKey, projectId])
+    if (filters.search === searchKeyword.trim() && filters.label === label.trim()) return
+    const timer = window.setTimeout(() => {
+      setFilters({ search: searchKeyword.trim(), label: label.trim() })
+      setPage(1)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [searchKeyword, label, filters])
+  const pageSize = 20
+  const taskFilters = {
+    ...filters,
+    assigneeId: (quickFilter === 'my' ? user?.id : selectedAssigneeId) ?? undefined,
+    priority: quickFilter === 'high_priority' ? 'High' as const : undefined,
+  }
+  const taskPageKey = ['tasks', projectId, page, taskFilters]
 
   // Lắng nghe sự kiện click nút Create ở top navbar
   useEffect(() => {
@@ -109,15 +121,30 @@ export function ProjectBoardPage() {
 
   // Lấy danh sách task thực tế của dự án
   const {
-    data: tasks = [],
+    data: taskPage,
     isLoading: isTasksLoading,
     isError: isTasksError,
     error: tasksError,
   } = useQuery({
-    queryKey: ['tasks', projectId],
-    queryFn: () => getTasks(projectId!, 1, 100),
+    queryKey: taskPageKey,
+    queryFn: () => getTaskPage(projectId, page, pageSize, taskFilters),
     enabled: !!projectId,
   })
+
+  const tasks = taskPage?.items ?? []
+  const pages = Math.max(1, Math.ceil((taskPage?.totalCount ?? 0) / pageSize))
+  useEffect(() => {
+    if (taskPage && page > pages) setPage(pages)
+  }, [taskPage, page, pages])
+
+  const dashboard = useQuery({
+    queryKey: ['dashboard', projectId],
+    queryFn: () => getProjectDashboard(projectId!),
+    enabled: !!projectId,
+    retry: false,
+    refetchInterval: 30000,
+  })
+  const sprint = dashboard.data?.activeSprint
 
   // Mở modal chi tiết & sửa task (PMS-158)
   const handleOpenEdit = (task: TaskItem) => {
@@ -127,30 +154,34 @@ export function ProjectBoardPage() {
 
   // Đổi trạng thái nhanh từ dropdown thẻ task (PMS-158)
   const handleChangeStatus = (taskId: string, status: TaskStatus) => {
-    statusMutation.mutate({ taskId, status })
+    const task = tasks.find((item) => item.id === taskId)
+    if (task) statusMutation.mutate({ taskId, status, version: task.version })
   }
 
   // Mutation cập nhật trạng thái Task
   const statusMutation = useMutation({
-    mutationFn: ({ taskId, status }: { taskId: string; status: TaskStatus }) =>
-      updateTaskStatus(taskId, status),
+    mutationFn: ({ taskId, status, version }: { taskId: string; status: TaskStatus; version?: number }) =>
+      updateTaskStatus(taskId, status, version),
     onMutate: async ({ taskId, status }) => {
       setErrorMessage(null)
       await queryClient.cancelQueries({ queryKey: ['tasks', projectId] })
-      const previousTasks = queryClient.getQueryData<TaskItem[]>(['tasks', projectId]) || []
-      queryClient.setQueryData<TaskItem[]>(['tasks', projectId], (old = []) =>
-        old.map((t) => (t.id === taskId ? { ...t, status } : t)),
-      )
-      return { previousTasks }
+      const previous = tasks.find(item => item.id === taskId)
+      queryClient.setQueryData<typeof taskPage>(taskPageKey, old => old && ({
+        ...old, items: old.items.map(item => item.id === taskId ? { ...item, status } : item),
+      }))
+      return { previous, key: taskPageKey }
     },
-    onError: (err, _variables, context) => {
-      if (context?.previousTasks) {
-        queryClient.setQueryData(['tasks', projectId], context.previousTasks)
+    onError: (err, { taskId }, context) => {
+      const previous = context?.previous
+      if (previous) {
+        queryClient.setQueryData<typeof taskPage>(context.key, old => old && ({
+          ...old, items: old.items.map(item => item.id === taskId ? previous : item),
+        }))
       }
       setErrorMessage(
-        err instanceof Error
-          ? `Lỗi cập nhật trạng thái: ${err.message}`
-          : 'Không thể cập nhật trạng thái công việc. Đã hoàn tác vị trí.',
+        err instanceof ApiError && err.status === 409
+          ? 'Công việc đã thay đổi. Hãy kiểm tra trạng thái mới trên bảng trước khi thử lại.'
+          : `Lỗi cập nhật trạng thái: ${err.message}`,
       )
     },
     onSettled: () => {
@@ -159,28 +190,16 @@ export function ProjectBoardPage() {
     },
   })
 
-  const isViewer = project?.myRole === 'Viewer'
+  const isViewer = project?.myRole === 'Viewer' || !!project?.archivedAt
 
-  // Thu gọn hoặc mở rộng bất kỳ cột nào
-  const toggleColumnCollapse = (colId: string) => {
-    setColumns((prev) =>
-      prev.map((c) => (c.id === colId ? { ...c, isCollapsed: !c.isCollapsed } : c)),
-    )
-  }
-
-  // Thêm cột mới linh hoạt
-  const handleAddColumn = () => {
-    const trimmed = newColumnTitle.trim()
-    if (!trimmed) return
-    const newId = `col-${Date.now()}`
-    setColumns((prev) => [...prev, { id: newId, title: trimmed, isCollapsed: false, isCustom: true }])
-    setNewColumnTitle('')
-    setIsAddingColumn(false)
-  }
-
-  // Xóa cột tùy chỉnh
-  const handleDeleteColumn = (colId: string) => {
-    setColumns((prev) => prev.filter((c) => c.id !== colId))
+  function toggleColumnCollapse(id: TaskStatus) {
+    const next = collapsed.includes(id) ? collapsed.filter((status) => status !== id) : [...collapsed, id]
+    setCollapsed(next)
+    try {
+      localStorage.setItem(columnsStorageKey, JSON.stringify(next.map((status) => ({ id: status, isCollapsed: true }))))
+    } catch {
+      // Collapsing still works for this session when storage is full or blocked.
+    }
   }
 
   // Danh sách avatar thành viên được sinh ĐỘNG từ project.members
@@ -205,59 +224,6 @@ export function ProjectBoardPage() {
     })
   }, [project?.members])
 
-  // Lọc task linh hoạt theo từ khóa, thành viên, và bộ lọc nhanh
-  const filteredTasks = useMemo(() => {
-    return tasks.filter((t) => {
-      if (searchKeyword.trim()) {
-        const kw = searchKeyword.toLowerCase()
-        const matchTitle = t.title.toLowerCase().includes(kw)
-        const matchDesc = t.description?.toLowerCase().includes(kw) || false
-        const matchAssignee = t.assigneeName?.toLowerCase().includes(kw) || false
-        if (!matchTitle && !matchDesc && !matchAssignee) return false
-      }
-
-      if (selectedAssigneeId) {
-        if (t.assigneeId !== selectedAssigneeId) return false
-      }
-
-      if (quickFilter === 'my') {
-        if (t.assigneeId !== user?.id && !t.assigneeName?.includes(user?.displayName || '')) return false
-      }
-      if (quickFilter === 'high_priority') {
-        if (t.priority !== 'High') return false
-      }
-
-      return true
-    })
-  }, [tasks, searchKeyword, selectedAssigneeId, quickFilter, user?.id, user?.displayName])
-
-  // Phân chia task vào các cột linh hoạt
-  const columnTaskMap = useMemo(() => {
-    const map: Record<string, TaskItem[]> = {}
-    columns.forEach((c) => {
-      map[c.id] = []
-    })
-
-    filteredTasks.forEach((t) => {
-      if (t.status === 'Todo' && map.Todo) {
-        map.Todo.push(t)
-      } else if (t.status === 'Done' && map.Done) {
-        map.Done.push(t)
-      } else if (t.status === 'InProgress') {
-        if (map.InProgress) {
-          map.InProgress.push(t)
-        } else if (columns[0]) {
-          map[columns[0].id]?.push(t)
-        }
-      } else {
-        const firstCol = columns[0]?.id || 'Todo'
-        if (map[firstCol]) map[firstCol].push(t)
-      }
-    })
-
-    return map
-  }, [columns, filteredTasks])
-
   const handleDragStart = (event: DragStartEvent) => {
     if (isViewer) return
     const currentTask = tasks.find((t) => t.id === event.active.id)
@@ -274,28 +240,14 @@ export function ProjectBoardPage() {
     const task = tasks.find((t) => t.id === taskId)
     if (!task) return
 
-    let targetColId = String(over.id)
-    const overTask = tasks.find((t) => t.id === over.id)
-    if (overTask) {
-      targetColId = overTask.status
-    }
-
-    if (!['Todo', 'InProgress', 'Done'].includes(targetColId)) {
-      setErrorMessage('Cột demo chỉ lưu bố cục trên trình duyệt, chưa hỗ trợ chuyển công việc.')
-      return
-    }
-
-    let nextBackendStatus: TaskStatus = 'InProgress'
-    if (targetColId === 'Todo') nextBackendStatus = 'Todo'
-    else if (targetColId === 'Done') nextBackendStatus = 'Done'
-    else nextBackendStatus = 'InProgress'
-
-    if (nextBackendStatus !== task.status) {
-      statusMutation.mutate({ taskId, status: nextBackendStatus })
+    const target = tasks.find((item) => item.id === over.id)?.status ?? over.id
+    const column = BOARD_COLUMNS.find(({ id }) => id === target)
+    if (column && column.id !== task.status) {
+      statusMutation.mutate({ taskId, status: column.id, version: (activeTask ?? task).version })
     }
   }
 
-  if (isProjectLoading || isTasksLoading) {
+  if (isProjectLoading) {
     return (
       <div className="board-page-main-wrapper">
         <div className="status-state-box">
@@ -306,7 +258,7 @@ export function ProjectBoardPage() {
     )
   }
 
-  if (isProjectError || isTasksError || !project) {
+  if (isProjectError || !project) {
     const errorText =
       (projectError instanceof Error ? projectError.message : '') ||
       (tasksError instanceof Error ? tasksError.message : '') ||
@@ -348,7 +300,7 @@ export function ProjectBoardPage() {
               type="button"
               onClick={() => setIsMembersOpen(true)}
               className="members-counter-btn"
-              title={`Thành viên: ${project.members?.length || 1} người`}
+              title={`Thành viên: ${project.members.length} người`}
             >
               <UsersGroupIcon />
             </button>
@@ -363,6 +315,7 @@ export function ProjectBoardPage() {
               type="button"
               onClick={() => setIsCreateOpen(true)}
               className="primary-accent-btn"
+              disabled={isViewer}
               title="Tạo công việc"
             >
               <PlusIcon />
@@ -381,6 +334,9 @@ export function ProjectBoardPage() {
         <div className="view-mode-tabs-bar">
           <Link to={`/projects/${project.id}/dashboard`} className="view-mode-tab-item">
             Tổng quan
+          </Link>
+          <Link to={`/projects/${project.id}/settings`} className="view-mode-tab-item">
+            Dự án và mốc thời gian
           </Link>
           <button
             type="button"
@@ -407,7 +363,9 @@ export function ProjectBoardPage() {
             <SearchIcon className="search-icon-inside" />
             <input
               type="text"
-              placeholder="Tìm kiếm công việc..."
+              aria-label="Tìm công việc theo mã, tiêu đề, mô tả hoặc người thực hiện"
+              maxLength={200}
+              placeholder="Mã, tiêu đề, mô tả…"
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
               className="board-search-input"
@@ -416,6 +374,7 @@ export function ProjectBoardPage() {
               <button
                 type="button"
                 onClick={() => setSearchKeyword('')}
+                aria-label="Xóa từ khóa"
                 className="search-clear-btn"
               >
                 ✕
@@ -423,6 +382,8 @@ export function ProjectBoardPage() {
             )}
           </div>
 
+          <label>Nhãn <input className="form-input" value={label} maxLength={100}
+            onChange={e => setLabel(e.target.value)} placeholder="Lọc theo nhãn" /></label>
           {/* Bộ lọc Avatar người dùng SINH ĐỘNG từ project.members */}
           <div className="avatar-filters-cluster">
             {dynamicMemberList.map((m) => {
@@ -431,7 +392,11 @@ export function ProjectBoardPage() {
                 <button
                   key={m.userId}
                   type="button"
-                  onClick={() => setSelectedAssigneeId(isSelected ? null : m.userId)}
+                  onClick={() => {
+                    setPage(1)
+                    if (quickFilter === 'my') setQuickFilter('all')
+                    setSelectedAssigneeId(isSelected ? null : m.userId)
+                  }}
                   className={`avatar-filter-pill ${m.colorClass} ${isSelected ? 'is-selected' : ''}`}
                   title={`${m.name} (${m.role}) - Nhấn để ${isSelected ? 'bỏ lọc' : 'lọc'}`}
                 >
@@ -445,7 +410,12 @@ export function ProjectBoardPage() {
           <select
             className="filter-dropdown-select"
             value={quickFilter}
-            onChange={(e) => setQuickFilter(e.target.value as any)}
+            aria-label="Bộ lọc nhanh"
+            onChange={(e) => {
+              setPage(1)
+              if (e.target.value === 'my') setSelectedAssigneeId(null)
+              setQuickFilter(e.target.value as typeof quickFilter)
+            }}
           >
             <option value="all">Tất cả công việc</option>
             <option value="my">Chỉ việc của tôi</option>
@@ -454,45 +424,20 @@ export function ProjectBoardPage() {
         </div>
 
         <div className="toolbar-right-controls">
-          <div className="sprint-status-tag">
-            <SprintIcon />
-            <span>Sprint 4 (Demo)</span>
-          </div>
+          {dashboard.isError ? (
+            <div role="alert">Không thể tải Sprint và tiến độ dự án. <button type="button" onClick={() => void dashboard.refetch()}>Thử lại</button></div>
+          ) : dashboard.data ? (
+            <div className="board-sprint-summary">
+              <div className="sprint-status-tag">
+                <SprintIcon />
+                <span>{sprint ? `Sprint đang chạy · ${sprint.name} · ${sprint.completedTasks}/${sprint.totalTasks} việc hoàn thành` : 'Chưa có Sprint đang chạy'}</span>
+              </div>
+              <span>Toàn dự án · {dashboard.data.tasks.done}/{dashboard.data.tasks.total} việc hoàn thành ({dashboard.data.tasks.completionPercent}%)</span>
+            </div>
+          ) : <span role="status">Đang tải Sprint và tiến độ dự án…</span>}
 
-          {/* Nút thêm cột mới linh hoạt */}
-          {activeTab === 'board' && !isViewer && (
-            <button
-              type="button"
-              onClick={() => setIsAddingColumn((prev) => !prev)}
-              className="add-column-toggle-btn"
-              title="Thêm cột Kanban tùy biến"
-            >
-              <PlusIcon />
-              <span>Thêm cột demo</span>
-            </button>
-          )}
         </div>
       </div>
-
-      {/* Form tạo thêm cột linh hoạt */}
-      {isAddingColumn && (
-        <div style={{ margin: '0 24px 14px 24px', padding: '12px', background: '#f4f5f7', borderRadius: '6px', display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <input
-            type="text"
-            placeholder="Nhập tên cột mới (VD: Testing, Đang Review...)"
-            value={newColumnTitle}
-            onChange={(e) => setNewColumnTitle(e.target.value)}
-            className="form-input"
-            style={{ maxWidth: '300px' }}
-          />
-          <button type="button" onClick={handleAddColumn} className="primary-accent-btn">
-            Tạo cột
-          </button>
-          <button type="button" onClick={() => setIsAddingColumn(false)} className="btn btn-secondary btn-sm">
-            Hủy
-          </button>
-        </div>
-      )}
 
       {errorMessage && (
         <div className="system-notice-alert error">
@@ -507,16 +452,15 @@ export function ProjectBoardPage() {
         </div>
       )}
 
-      {tasks.length >= 100 && (
-        <div className="system-notice-alert" role="status">
-          Chỉ tải tối đa 100 công việc đầu tiên. Danh sách và bộ lọc có thể chưa bao gồm toàn bộ dự án. Xem Tổng quan để có số liệu đầy đủ.
-        </div>
-      )}
-      {activeTab === 'board' && (
-        <div className="system-notice-alert" role="status">
-          In Review và cột tùy chỉnh là demo, chỉ lưu bố cục trên trình duyệt và không nhận công việc.
-        </div>
-      )}
+      {isTasksError && <div className="system-notice-alert error" role="alert">
+        {tasksError.message} <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: taskPageKey })}>Thử lại</button>
+      </div>}
+      <nav className="task-pagination" aria-label="Phân trang công việc">
+        <button className="btn btn-secondary" disabled={isTasksLoading || page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+        <span role="status">{isTasksLoading ? 'Đang tải công việc…' : taskPage?.totalCount
+          ? `Trang ${page}/${pages} · ${taskPage.totalCount} công việc` : 'Không tìm thấy công việc'}</span>
+        <button className="btn btn-secondary" disabled={isTasksLoading || page >= pages} onClick={() => setPage(page + 1)}>Trang sau</button>
+      </nav>
 
       {/* TAB 1: BẢNG KANBAN BOARD */}
       {activeTab === 'board' && (
@@ -526,34 +470,20 @@ export function ProjectBoardPage() {
           onDragEnd={handleDragEnd}
         >
           <div className="kanban-columns-container">
-            {columns.map((col) => {
-              const colTasks = columnTaskMap[col.id] || []
-              return (
-                <div key={col.id} style={{ position: 'relative' }}>
-                  <KanbanColumn
-                    status={col.id}
-                    title={['Todo', 'InProgress', 'Done'].includes(col.id) ? col.title : col.title + ' (Demo)'}
-                    tasks={colTasks}
-                    isViewer={isViewer}
-                    isCollapsed={col.isCollapsed}
-                    onToggleCollapse={() => toggleColumnCollapse(col.id)}
-                    onQuickAdd={() => setIsCreateOpen(true)}
-                    onEditTask={handleOpenEdit}
-                    onChangeStatus={handleChangeStatus}
-                  />
-                  {col.isCustom && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteColumn(col.id)}
-                      style={{ position: 'absolute', top: '10px', right: '35px', background: 'none', border: 'none', color: '#8993a4', cursor: 'pointer', fontSize: '0.75rem' }}
-                      title="Xóa cột tùy chỉnh này"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              )
-            })}
+            {BOARD_COLUMNS.map((col) => (
+              <KanbanColumn
+                key={col.id}
+                status={col.id}
+                title={col.title}
+                tasks={tasks.filter((task) => task.status === col.id)}
+                isViewer={isViewer}
+                isCollapsed={collapsed.includes(col.id)}
+                onToggleCollapse={() => toggleColumnCollapse(col.id)}
+                onQuickAdd={() => setIsCreateOpen(true)}
+                onEditTask={handleOpenEdit}
+                onChangeStatus={handleChangeStatus}
+              />
+            ))}
           </div>
 
           <DragOverlay>
@@ -565,7 +495,7 @@ export function ProjectBoardPage() {
       {/* TAB 2: DANH SÁCH CÔNG VIỆC DẠNG BẢNG */}
       {activeTab === 'list' && (
         <div style={{ padding: '0 24px 24px 24px' }}>
-          <div style={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: '8px', overflow: 'hidden' }}>
+          <div style={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: '8px', overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.875rem' }}>
               <thead style={{ background: '#f4f5f7', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontWeight: 600 }}>
                 <tr>
@@ -577,23 +507,22 @@ export function ProjectBoardPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredTasks.map((t, idx) => (
+                {tasks.map((t, idx) => (
                   <tr key={t.id} style={{ borderBottom: '1px solid var(--border)', background: idx % 2 === 0 ? '#ffffff' : '#fafbfc' }}>
                     <td
                       style={{ padding: '10px 14px', fontWeight: 500, cursor: 'pointer' }}
-                      onClick={() => handleOpenEdit(t)}
                       title="Nhấn để xem chi tiết & sửa công việc"
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ color: '#36b37e' }}>🔖</span>
                         <span style={{ color: '#6b778c', fontSize: '0.78rem' }}>{t.id}</span>
-                        <span style={{ color: '#0c66e4', textDecoration: 'none' }}>{t.title}</span>
+                        <button type="button" className="btn btn-secondary" onClick={() => handleOpenEdit(t)}>{t.title}</button>
                       </div>
                     </td>
                     <td style={{ padding: '10px 14px' }}>
                       <select
                         value={t.status}
-                        onChange={(e) => statusMutation.mutate({ taskId: t.id, status: e.target.value as TaskStatus })}
+                        onChange={(e) => handleChangeStatus(t.id, e.target.value as TaskStatus)}
                         disabled={isViewer}
                         className="form-select"
                         style={{ padding: '3px 8px', fontSize: '0.8rem', width: 'auto' }}
@@ -609,7 +538,7 @@ export function ProjectBoardPage() {
                       </span>
                     </td>
                     <td style={{ padding: '10px 14px' }}>
-                      {t.assigneeName || 'Chưa gán'}
+                      {t.assigneeName || t.assigneeId || 'Chưa gán'}
                     </td>
                     <td style={{ padding: '10px 14px', color: 'var(--text-muted)' }}>
                       {t.dueDate ? new Date(t.dueDate).toLocaleDateString('vi-VN') : '—'}
@@ -624,7 +553,7 @@ export function ProjectBoardPage() {
 
       {/* Modals */}
       <CreateTaskModal
-        isOpen={isCreateOpen}
+        isOpen={isCreateOpen && !isViewer}
         onClose={() => setIsCreateOpen(false)}
         projectId={project.id}
         members={project.members || []}
@@ -636,10 +565,13 @@ export function ProjectBoardPage() {
         projectId={project.id}
         members={project.members || []}
         myRole={project.myRole}
+        isArchived={!!project.archivedAt}
       />
 
       {/* PMS-158: Modal chi tiết & sửa task + mức rủi ro AI */}
       <TaskDetailModal
+        key={editingTask?.id}
+        canManage={!project.archivedAt && (project.myRole === 'Owner' || project.myRole === 'Admin')}
         isOpen={isDetailOpen}
         task={editingTask}
         members={project.members || []}

@@ -5,7 +5,7 @@ import type { TaskItem } from '../types/task.ts'
 import { CollapseColumnsIcon, ExpandColumnIcon, PlusIcon } from './AppIcons.tsx'
 
 interface Props {
-  status: string
+  status: TaskItem['status']
   title: string
   tasks: TaskItem[]
   isViewer?: boolean

@@ -20,11 +20,7 @@ public interface INotificationRealtimePusher
 
 public interface INotificationEmailSender
 {
-    Task SendTaskAssignedEmailAsync(
-        Guid recipientUserId,
-        string taskTitle,
-        string assignedByDisplayName,
-        Guid projectId,
-        Guid taskId,
-        CancellationToken ct = default);
+    Task SendAsync(Guid recipientUserId, string subject, string body, CancellationToken ct = default);
 }
+
+public sealed class PermanentEmailDeliveryException(string message) : Exception(message);

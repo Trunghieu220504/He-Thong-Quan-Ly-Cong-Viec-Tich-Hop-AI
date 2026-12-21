@@ -1,6 +1,7 @@
 using Application.Abstractions.CQRS;
 using Projects.Contracts;
 using SharedKernel;
+using Sprints.Contracts;
 using Sprints.Application.Abstractions;
 using TaskManagement.Contracts;
 
@@ -10,7 +11,8 @@ public sealed class AddTaskToSprintCommandHandler(
     IProjectsModuleApi projects,
     ITaskModuleApi tasks,
     ISprintRepository sprints,
-    ISprintsUnitOfWork unitOfWork)
+    ISprintsUnitOfWork unitOfWork,
+    ISprintProgressRecorder progress)
     : ICommandHandler<AddTaskToSprintCommand, Result>
 {
     public async Task<Result> Handle(AddTaskToSprintCommand request, CancellationToken cancellationToken)
@@ -22,6 +24,8 @@ public sealed class AddTaskToSprintCommandHandler(
         var role = await projects.GetMemberRoleAsync(sprint.ProjectId, request.ActorId, cancellationToken);
         if (!SprintAuthorization.IsOwnerOrAdmin(role))
             return Result.Forbidden("Chỉ Owner hoặc Admin của dự án mới được thêm task vào sprint.");
+        if (!await projects.IsProjectActiveAsync(sprint.ProjectId, cancellationToken))
+            return Result.Conflict("Dự án đã lưu trữ.");
 
         var task = await tasks.GetTaskAsync(request.TaskId, cancellationToken);
         if (task is null)
@@ -36,11 +40,16 @@ public sealed class AddTaskToSprintCommandHandler(
 
         try
         {
+            await progress.CaptureAsync(sprint, SprintProgressReason.TaskAdded, request.TaskId, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (DuplicateSprintTaskException)
         {
             return Result.Conflict("Task đã có trong sprint này.");
+        }
+        catch (SprintConcurrencyException)
+        {
+            return Result.Conflict(SprintConcurrencyException.ConflictMessage);
         }
 
         return Result.Success();

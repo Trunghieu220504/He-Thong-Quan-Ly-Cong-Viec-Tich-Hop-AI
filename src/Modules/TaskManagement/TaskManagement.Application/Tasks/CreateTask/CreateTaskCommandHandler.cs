@@ -6,6 +6,7 @@ using SharedKernel;
 using TaskManagement.Application.Abstractions;
 using TaskManagement.Contracts.Events;
 using TaskManagement.Domain.Entities;
+using TaskManagement.Application.Tasks.Collaboration;
 
 namespace TaskManagement.Application.Tasks.CreateTask;
 
@@ -38,12 +39,14 @@ public sealed class CreateTaskCommandHandler(
         TaskParsing.TryParsePriority(request.Priority, out var priority);
         var created = ProjectTask.Create(
             request.ProjectId, request.Title, request.Description, priority,
-            request.AssigneeId, request.DueDate, request.ActorId, request.EstimatedHours, request.ProgressPercent);
+            request.AssigneeId, request.DueDate, request.ActorId, request.EstimatedHours, request.ProgressPercent, request.Labels, request.Subtasks);
         if (created.IsFailure)
             return Result<TaskDto>.ValidationFailure(created.Error!);
 
         var task = created.Value!;
         tasks.Add(task);
+        unitOfWork.AddAuditEntry(TaskAuditEntry.Create(task.Id, request.ActorId, "task.created", null,
+            TaskAuditChanges.Capture(task).Serialize()));
 
         // Ghi sự kiện vào outbox TRƯỚC khi lưu để nó nằm chung transaction với task; gửi tức thì sau khi lưu xong.
         if (task.AssigneeId is not null)

@@ -1,8 +1,9 @@
+import type { TaskFilters } from './tasks.ts'
 import { ApiError } from './client.ts'
 import type { AuthTokens, UserSummary } from '../types/auth.ts'
 import type { NotificationItem, NotificationsResponse } from '../types/notification.ts'
 import type { ProjectDetail, ProjectsListResponse } from '../types/project.ts'
-import type { TaskItem, TaskRiskResponse } from '../types/task.ts'
+import type { CreateTaskRequest, TaskItem, TaskRiskResponse } from '../types/task.ts'
 import type { ProjectDashboard } from '../types/dashboard.ts'
 
 const STORAGE_KEY = 'pmai_mock_db_v4'
@@ -124,7 +125,7 @@ function initMockData(): MockDB {
       projectId: 'e1d2c3b4-a5f6-4789-8012-3456789abcde',
       title: 'Docker hóa API + Web',
       description: 'Viết Dockerfile nhiều tầng (multi-stage build) và docker-compose.yml cho môi trường dev/staging.',
-      status: 'InReview' as TaskItem['status'],
+      status: 'InProgress',
       priority: 'High',
       assigneeId: 'u-user-03',
       assigneeName: 'Hoàng Xuân',
@@ -205,7 +206,7 @@ function initMockData(): MockDB {
     {
       id: 'notif-3',
       title: 'Cập nhật trạng thái công việc',
-      message: 'Hoàng Xuân đã chuyển task PMS-163 (Docker hóa API + Web) sang In Review',
+      message: 'Hoàng Xuân đã chuyển task PMS-163 (Docker hóa API + Web) sang In Progress',
       type: 'status_changed',
       isRead: false,
       createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
@@ -238,13 +239,20 @@ function loadDB(): MockDB {
     saveDB(data)
     return data
   }
+  let db: MockDB
   try {
-    return JSON.parse(raw) as MockDB
+    db = JSON.parse(raw) as MockDB
   } catch {
     const data = initMockData()
     saveDB(data)
     return data
   }
+  const reviewTasks = db.tasks.filter((task) => String(task.status) === 'InReview')
+  if (reviewTasks.length) {
+    for (const task of reviewTasks) task.status = 'InProgress'
+    saveDB(db)
+  }
+  return db
 }
 
 function saveDB(db: MockDB) {
@@ -352,14 +360,21 @@ export const mockService = {
     return { id: newId }
   },
 
-  getTasks(projectId: string, page = 1, pageSize = 100, status?: TaskItem['status']): TaskItem[] {
-    const db = loadDB()
-    let list = db.tasks.filter((t) => t.projectId === projectId)
-    if (status) {
-      list = list.filter((t) => t.status === status)
-    }
+  getTaskPage(projectId: string, page: number, pageSize: number, filters: TaskFilters) {
+    const search = filters.search?.trim().toLowerCase()
+    const list = loadDB().tasks.filter(t =>
+      t.projectId === projectId && (!filters.status || t.status === filters.status) &&
+      (!filters.priority || t.priority === filters.priority) &&
+      (!filters.assigneeId || t.assigneeId === filters.assigneeId) &&
+      (!filters.label || t.labels?.includes(filters.label.trim().toLowerCase())) &&
+      (!search || [t.id, t.title, t.description, t.assigneeName].some(value => value?.toLowerCase().includes(search))))
     const start = (page - 1) * pageSize
-    return list.slice(start, start + pageSize)
+    const items = list.slice(start, start + pageSize).map(t => ({ ...t, version: t.version ?? 1 }))
+    return { items, page, pageSize, totalCount: list.length }
+  },
+
+  getTaskById(id: string) {
+    return loadDB().tasks.find(t => t.id === id)
   },
 
   updateTask(taskId: string, data: Partial<TaskItem>): TaskItem {
@@ -367,13 +382,23 @@ export const mockService = {
     const task = db.tasks.find((t) => t.id === taskId)
     if (!task) throw new Error('Không tìm thấy công việc')
 
+    const version = task.version ?? 1
+    if (data.version !== undefined && data.version !== version) {
+      throw new ApiError(409, 'Công việc đã được thay đổi.')
+    }
+    task.version = version + 1
     if (data.title !== undefined) task.title = data.title
     if (data.description !== undefined) task.description = data.description
     if (data.priority !== undefined) task.priority = data.priority
     if (data.status !== undefined) task.status = data.status
     if (data.dueDate !== undefined) task.dueDate = data.dueDate
 
-    if (data.assigneeId !== undefined) {
+    if (data.estimatedHours !== undefined) task.estimatedHours = data.estimatedHours
+    if (data.progressPercent !== undefined) task.progressPercent = data.progressPercent
+    if (task.status === 'Done') task.progressPercent = 100
+    if (data.labels !== undefined) task.labels = data.labels
+    if (data.subtasks !== undefined) task.subtasks = data.subtasks
+    if ('assigneeId' in data) {
       task.assigneeId = data.assigneeId
       const project = db.projects.find((p) => p.id === task.projectId)
       const m = project?.members.find((mem) => mem.userId === data.assigneeId)
@@ -385,7 +410,7 @@ export const mockService = {
     return task
   },
 
-  createTask(projectId: string, data: { title: string; description?: string; priority: TaskItem['priority']; assigneeId?: string; dueDate?: string }): TaskItem {
+  createTask(projectId: string, data: CreateTaskRequest): TaskItem {
     const db = loadDB()
     const project = db.projects.find((p) => p.id === projectId)
     let assigneeName: string | undefined
@@ -395,8 +420,11 @@ export const mockService = {
     }
 
     const newTask: TaskItem = {
+      version: 1,
       id: `task-${Date.now()}`,
       projectId,
+      ...data,
+      progressPercent: data.progressPercent ?? 0,
       title: data.title,
       description: data.description,
       priority: data.priority,
@@ -421,27 +449,15 @@ export const mockService = {
     return newTask
   },
 
-  updateTaskStatus(taskId: string, status: TaskItem['status']): void {
+  deleteTask(taskId: string): void {
     const db = loadDB()
-    const task = db.tasks.find((t) => t.id === taskId)
-    if (task) {
-      task.status = status
-      task.updatedAt = new Date().toISOString()
-      saveDB(db)
-    }
-  },
-
-  updateTaskAssignee(taskId: string, assigneeId?: string): void {
-    const db = loadDB()
-    const task = db.tasks.find((t) => t.id === taskId)
-    if (task) {
-      task.assigneeId = assigneeId
-      const project = db.projects.find((p) => p.id === task.projectId)
-      const m = project?.members.find((mem) => mem.userId === assigneeId)
-      task.assigneeName = m?.displayName || assigneeId
-      task.updatedAt = new Date().toISOString()
-      saveDB(db)
-    }
+    const task = db.tasks.find((item) => item.id === taskId)
+    if (!task) throw new ApiError(404, 'Không tìm thấy công việc.')
+    const role = db.projects.find((project) => project.id === task.projectId)?.myRole
+    if (role !== 'Owner' && role !== 'Admin') throw new ApiError(403, 'Bạn không có quyền xóa công việc.')
+    db.tasks = db.tasks.filter((item) => item.id !== taskId)
+    delete db.risks[taskId]
+    saveDB(db)
   },
 
   addProjectMember(projectId: string, data: { userId: string; role: ProjectDetail['myRole']; displayName?: string }): void {

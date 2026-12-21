@@ -1,4 +1,5 @@
 using SharedKernel;
+using TaskManagement.Contracts.Events;
 
 namespace TaskManagement.Application.Tests;
 
@@ -71,6 +72,7 @@ public sealed class DeleteTaskHandlerTests
 
         Assert.Equal(ErrorType.NotFound, again.ErrorType);
         Assert.Equal(1, f.UnitOfWork.SuccessfulSaves);
+        Assert.Single(f.Bus.Events);
     }
 
     [Fact]
@@ -85,13 +87,16 @@ public sealed class DeleteTaskHandlerTests
     }
 
     [Fact]
-    public async Task Deleting_does_not_publish_integration_events()
+    public async Task Deleting_persists_a_scope_change_event_before_dispatch()
     {
         using var f = new TaskEventFixture();
 
-        await f.DeleteAsync();
+        Assert.True((await f.DeleteAsync()).IsSuccess);
 
-        Assert.Empty(f.Bus.Enqueued);
-        Assert.Empty(f.Bus.Events);
+        var deleted = Assert.IsType<TaskDeletedIntegrationEvent>(Assert.Single(f.Bus.Events));
+        Assert.Equal(f.Task.Id, deleted.TaskId);
+        Assert.Equal(f.ProjectId, deleted.ProjectId);
+        Assert.Equal(f.Task.DeletedAt, deleted.OccurredAtUtc);
+        Assert.Equal(new[] { "enqueue", "save", "publish" }, f.UnitOfWork.Operations);
     }
 }

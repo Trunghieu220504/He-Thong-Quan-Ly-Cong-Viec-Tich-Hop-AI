@@ -1,6 +1,7 @@
 using Application.Abstractions.CQRS;
 using Projects.Contracts;
 using SharedKernel;
+using Sprints.Contracts;
 using Sprints.Application.Abstractions;
 
 namespace Sprints.Application.Sprints.StartSprint;
@@ -8,7 +9,8 @@ namespace Sprints.Application.Sprints.StartSprint;
 public sealed class StartSprintCommandHandler(
     IProjectsModuleApi projects,
     ISprintRepository sprints,
-    ISprintsUnitOfWork unitOfWork)
+    ISprintsUnitOfWork unitOfWork,
+    ISprintProgressRecorder progress)
     : ICommandHandler<StartSprintCommand, Result>
 {
     public async Task<Result> Handle(StartSprintCommand request, CancellationToken cancellationToken)
@@ -20,6 +22,8 @@ public sealed class StartSprintCommandHandler(
         var role = await projects.GetMemberRoleAsync(sprint.ProjectId, request.ActorId, cancellationToken);
         if (!SprintAuthorization.IsOwnerOrAdmin(role))
             return Result.Forbidden("Chỉ Owner hoặc Admin của dự án mới được bắt đầu sprint.");
+        if (!await projects.IsProjectActiveAsync(sprint.ProjectId, cancellationToken))
+            return Result.Conflict("Dự án đã lưu trữ.");
 
         if (await sprints.HasActiveSprintAsync(sprint.ProjectId, cancellationToken))
             return Result.Conflict("Dự án đã có sprint đang hoạt động.");
@@ -30,11 +34,16 @@ public sealed class StartSprintCommandHandler(
 
         try
         {
+            await progress.CaptureAsync(sprint, SprintProgressReason.Observed, taskId: null, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (DuplicateActiveSprintException)
         {
             return Result.Conflict("Dự án đã có sprint đang hoạt động.");
+        }
+        catch (SprintConcurrencyException)
+        {
+            return Result.Conflict(SprintConcurrencyException.ConflictMessage);
         }
 
         return Result.Success();

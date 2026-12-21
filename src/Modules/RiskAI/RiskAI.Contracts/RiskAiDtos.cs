@@ -13,4 +13,13 @@ public sealed record RiskAiRequest(
     double? ProgressPercent);
 
 /// <summary>Kết quả dự đoán; Risk luôn là "low" | "medium" | "high" (chữ thường).</summary>
-public sealed record RiskAiResult(Guid TaskId, string Risk);
+public sealed record RiskFactor(string Feature, double Impact);
+
+public sealed record RiskAiResult(
+    Guid TaskId,
+    string Risk,
+    IReadOnlyList<RiskFactor>? TopFactors = null,
+    string? ModelVersion = null,
+    string? DataSource = null,
+    DateTimeOffset? PredictedAtUtc = null,
+    bool ApprovedForAlerts = false);

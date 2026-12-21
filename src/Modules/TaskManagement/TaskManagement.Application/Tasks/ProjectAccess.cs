@@ -21,6 +21,9 @@ internal static class ProjectAccess
         if (write && string.Equals(role, Viewer, StringComparison.OrdinalIgnoreCase))
             return Result.Forbidden("Vai trò Viewer chỉ được xem công việc, không được tạo hoặc chỉnh sửa.");
 
+        if (write && !await projects.IsProjectActiveAsync(projectId, cancellationToken))
+            return Result.Conflict("Dự án đã lưu trữ.");
+
         return Result.Success();
     }
 
@@ -35,7 +38,9 @@ internal static class ProjectAccess
         var isManager = string.Equals(role, Owner, StringComparison.OrdinalIgnoreCase)
             || string.Equals(role, Admin, StringComparison.OrdinalIgnoreCase);
 
-        return isManager ? Result.Success() : Result.Forbidden(deniedMessage);
+        if (!isManager) return Result.Forbidden(deniedMessage);
+        return await projects.IsProjectActiveAsync(projectId, cancellationToken)
+            ? Result.Success() : Result.Conflict("Dự án đã lưu trữ.");
     }
 
     private static async Task<Result> NotMemberAsync(

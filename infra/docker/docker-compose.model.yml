@@ -1,0 +1,17 @@
+# Combine with docker-compose.yml and set PM_AI_MODEL_FILE to an absolute trusted artifact path.
+services:
+  api:
+    environment:
+      RiskScan__Enabled: "true"
+  ai-service:
+    build:
+      target: deployment
+    environment:
+      MODEL_SHA256: ${PM_AI_MODEL_SHA256:?Set the approved artifact SHA-256}
+    volumes:
+      - type: bind
+        source: ${PM_AI_MODEL_FILE:?Set the approved model path}
+        target: /app/models/risk_model.joblib
+        read_only: true
+        bind:
+          create_host_path: false

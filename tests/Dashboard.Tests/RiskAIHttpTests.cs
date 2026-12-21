@@ -91,6 +91,9 @@ public class RiskAIHttpTests
     }
     private sealed class Contracts : IProjectsModuleApi, ITaskModuleApi, ISprintsModuleApi, IIdentityModuleApi, IRiskAiClient
     {
+        public Task<int> QueueDueSoonRemindersAsync(DateTime utcNow, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Guid ProjectId { get; } = Guid.NewGuid();
         public Guid UserId { get; } = Guid.NewGuid();
         public Guid TaskId { get; } = Guid.NewGuid();
@@ -108,6 +111,11 @@ public class RiskAIHttpTests
         }
         public Task<ActiveSprintOverview?> GetActiveSprintOverviewAsync(Guid id, CancellationToken ct = default) =>
             Task.FromResult<ActiveSprintOverview?>(Empty ? null : new(Guid.NewGuid(), "Sprint", null, null, 2, 1, 1));
+        public Task<IReadOnlyDictionary<Guid, UserSummary>> GetUserSummariesAsync(
+            IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, UserSummary>>(ids.ToDictionary(id => id,
+                id => new UserSummary(id, "test@example.invalid", "Tester")));
+
         public Task<UserSummary?> GetUserSummaryAsync(Guid id, CancellationToken ct = default) => Task.FromResult<UserSummary?>(new(id,"test@example.invalid","Tester"));
         public Task<bool> UserExistsAsync(Guid id, CancellationToken ct = default) => Task.FromResult(true);
         public Task<TaskSummary?> GetTaskAsync(Guid id, CancellationToken ct = default) => Task.FromResult<TaskSummary?>(id == TaskId ? Row() : null);
