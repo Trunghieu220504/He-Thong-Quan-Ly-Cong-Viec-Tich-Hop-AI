@@ -8,9 +8,18 @@ using RiskAI.Domain;
 namespace RiskAI.Infrastructure.Persistence;
 
 public sealed class TaskRiskStore(IDbContextFactory<RiskAiDbContext> contexts, TimeProvider clock)
-    : IRiskAssessmentWriter, IRiskAlertState
+    : IRiskAssessmentWriter, IRiskAlertState, IRiskReportReadApi
 {
     private const int MaxAttempts = 3;
+
+    public async Task<IReadOnlyList<RecordedTaskRisk>> ReadRecordedProjectRisksAsync(Guid projectId, CancellationToken ct = default)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        var rows = await db.TaskRiskStates.AsNoTracking().Where(row => row.ProjectId == projectId)
+            .Select(row => new { row.TaskId, row.TaskVersion, row.AsOfUtc, row.Level }).ToListAsync(ct);
+        return rows.ConvertAll(row => new RecordedTaskRisk(row.TaskId, row.TaskVersion, row.AsOfUtc,
+            row.Level.ToString().ToLowerInvariant()));
+    }
 
     public async Task<bool> IsCurrentHighAlertAsync(
         Guid projectId, Guid taskId, int taskVersion, DateTimeOffset alertedAtUtc, CancellationToken ct = default)

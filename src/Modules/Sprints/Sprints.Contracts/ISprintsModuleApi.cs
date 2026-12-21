@@ -33,10 +33,13 @@ public sealed record SprintProgressReport(Guid SprintId, string TimeZone, DateTi
 public sealed record SprintAssigneeWorkload(Guid? AssigneeId, int Tasks, int RemainingTasks,
     double? RemainingHours, int WorkItemsWithUnknownHours);
 public sealed record SprintWorkloadReport(Guid SprintId, DateTime AsOfUtc, IReadOnlyList<SprintAssigneeWorkload> Assignees);
+public sealed record ProjectSprintDailyPoint(Guid SprintId, string SprintName, SprintDailyPoint Point);
 
 public interface ISprintProgressReadApi
 {
     Task<SprintProgressReport> GetProgressAsync(Guid sprintId, TimeZoneInfo timeZone,
         DateTimeOffset asOf, CancellationToken ct = default);
     Task<SprintWorkloadReport?> GetWorkloadAsync(Guid sprintId, CancellationToken ct = default);
+    Task<IReadOnlyList<ProjectSprintDailyPoint>> GetProjectDailyPointsAsync(Guid projectId, TimeZoneInfo timeZone,
+        DateTime fromUtc, DateTime untilUtc, CancellationToken ct = default);
 }

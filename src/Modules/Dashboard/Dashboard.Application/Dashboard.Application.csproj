@@ -5,6 +5,7 @@
     <ProjectReference Include="../../Sprints/Sprints.Contracts/Sprints.Contracts.csproj" />
     <ProjectReference Include="../../TaskManagement/TaskManagement.Contracts/TaskManagement.Contracts.csproj" />
     <ProjectReference Include="../../Projects/Projects.Contracts/Projects.Contracts.csproj" />
+    <ProjectReference Include="../../RiskAI/RiskAI.Contracts/RiskAI.Contracts.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Application.Abstractions\Application.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\EventBus\EventBus.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\SharedKernel\SharedKernel.csproj" />

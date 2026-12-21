@@ -10,4 +10,4 @@ public interface ITaskHistoryApi
 public sealed record TaskHistorySnapshot(
     Guid TaskId, Guid ProjectId, int Version, DateTime RecordedAtUtc,
     ProjectTaskStatus Status, Guid? AssigneeId, DateTime? DueDate,
-    double? EstimatedHours, int ProgressPercent, bool IsDeleted);
+    double? EstimatedHours, int ProgressPercent, bool IsDeleted, string? Title = null, Guid? ParentTaskId = null);

@@ -11,14 +11,17 @@ public sealed record WeeklyReport(Guid ProjectId, WeeklyReportPeriod Period, Wee
 
 public sealed record WeeklyReportSnapshot(IReadOnlyList<WeeklyReportTaskRow> Tasks,
     WeeklyReportTotals? Totals, IReadOnlyList<WeeklyReportWorkload>? Workload,
-    IReadOnlyList<WeeklyReportBurndownDay>? Burndown, DateTimeOffset? HistoryAvailableFromUtc);
+    IReadOnlyList<WeeklyReportBurndownDay>? Burndown, DateTimeOffset? HistoryAvailableFromUtc,
+    DateTimeOffset? SnapshotAsOfUtc = null);
 
-public sealed record WeeklyReportTotals(int ParentTasks, int Subtasks, int Completed, int Overdue,
-    int? LowRisk, int? MediumRisk, int? HighRisk);
+public sealed record WeeklyReportTotals(int? ParentTasks, int? Subtasks, int Completed, int Overdue,
+    int? LowRisk, int? MediumRisk, int? HighRisk, int? TasksWithoutRisk = null);
 
-public sealed record WeeklyReportWorkload(Guid? AssigneeId, string? DisplayName, int TaskCount, double? RemainingHours);
+public sealed record WeeklyReportWorkload(Guid? AssigneeId, string? DisplayName, int TaskCount, double? RemainingHours,
+    int? WorkItemsWithUnknownHours = null);
 
-public sealed record WeeklyReportBurndownDay(DateOnly Date, int? InScope, int? Completed, int? Remaining);
+public sealed record WeeklyReportBurndownDay(DateOnly Date, int? InScope, int? Completed, int? Remaining,
+    Guid? SprintId = null, string? SprintName = null);
 
 public interface IWeeklyReportSource
 {
@@ -36,6 +39,8 @@ public sealed class GetWeeklyReportQueryHandler(IProjectsModuleApi projects, Tim
             return Result<WeeklyReport>.NotFound("Không tìm thấy dự án.");
         if (await projects.GetMemberRoleAsync(request.ProjectId, request.UserId, cancellationToken) is null)
             return Result<WeeklyReport>.Forbidden("Bạn không phải thành viên của dự án này.");
+        if (!await projects.IsProjectActiveAsync(request.ProjectId, cancellationToken))
+            return Result<WeeklyReport>.NotFound("Dự án không còn hoạt động.");
 
         var period = WeeklyReportPeriod.Create(request.Start, request.End, request.TimeZoneId, request.AsOf, clock.GetUtcNow());
         if (period.IsFailure) return Result<WeeklyReport>.ValidationFailure(period.Error!);

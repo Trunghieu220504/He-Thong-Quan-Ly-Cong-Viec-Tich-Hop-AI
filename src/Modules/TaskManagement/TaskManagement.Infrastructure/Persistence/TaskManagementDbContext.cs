@@ -95,6 +95,7 @@ public sealed class TaskManagementDbContext : BaseDbContext, ITaskManagementUnit
             history.Property(row => row.Id).ValueGeneratedNever();
             history.HasIndex(row => new { row.ProjectId, row.RecordedAtUtc, row.TaskId, row.Version });
             history.Property(row => row.Status).HasConversion<string>().HasMaxLength(20);
+            history.Property(row => row.Title).HasMaxLength(ProjectTask.TitleMaxLength);
         });
         modelBuilder.Entity<TaskDeadlineReminder>(reminder =>
         {

@@ -63,17 +63,36 @@ internal sealed class SprintProgressStore(SprintsDbContext db, ITaskModuleApi ta
         var asOfUtc = asOf.UtcDateTime;
         var samples = await db.Progress.AsNoTracking().Where(p => p.SprintId == sprintId && p.ObservedAtUtc <= asOfUtc)
             .OrderBy(p => p.ObservedAtUtc).ThenBy(p => p.Id).ToListAsync(ct);
-        var points = samples.GroupBy(p => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Utc(p.ObservedAtUtc), timeZone)))
-            .Select(day =>
-            {
-                var last = day.Last();
-                return new SprintDailyPoint(day.Key, Utc(last.ObservedAtUtc), last.Total, last.Completed, last.Total - last.Completed);
-            }).ToArray();
+        var points = DailyPoints(samples, timeZone).ToArray();
         var scope = samples.Where(p => p.TaskId.HasValue && p.Reason is SprintProgressReason.TaskAdded
                 or SprintProgressReason.TaskRemoved or SprintProgressReason.TaskDeleted)
             .Select(p => new SprintScopeChange(Utc(p.ObservedAtUtc), p.TaskId!.Value, p.Reason, p.Total)).ToArray();
         return new(sprintId, timeZone.Id, asOfUtc, points, scope);
     }
+
+    public async Task<IReadOnlyList<ProjectSprintDailyPoint>> GetProjectDailyPointsAsync(Guid projectId, TimeZoneInfo timeZone,
+        DateTime fromUtc, DateTime untilUtc, CancellationToken ct = default)
+    {
+        var rows = await (from sample in db.Progress.AsNoTracking()
+            join sprint in db.Sprints.AsNoTracking().Where(sprint => sprint.ProjectId == projectId)
+                on sample.SprintId equals sprint.Id
+            where sample.ObservedAtUtc >= fromUtc && sample.ObservedAtUtc < untilUtc
+            orderby sample.ObservedAtUtc, sample.Id
+            select new { Sample = sample, sprint.Name }).ToListAsync(ct);
+
+        return rows.GroupBy(row => (row.Sample.SprintId, row.Name))
+            .SelectMany(group => DailyPoints(group.Select(row => row.Sample), timeZone)
+                .Select(point => new ProjectSprintDailyPoint(group.Key.SprintId, group.Key.Name, point)))
+            .OrderBy(row => row.Point.Date).ThenBy(row => row.SprintId).ToArray();
+    }
+
+    private static IEnumerable<SprintDailyPoint> DailyPoints(IEnumerable<SprintProgressSample> samples, TimeZoneInfo timeZone) =>
+        samples.GroupBy(p => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Utc(p.ObservedAtUtc), timeZone)))
+            .Select(day =>
+            {
+                var last = day.Last();
+                return new SprintDailyPoint(day.Key, Utc(last.ObservedAtUtc), last.Total, last.Completed, last.Total - last.Completed);
+            });
 
     public async Task<SprintWorkloadReport?> GetWorkloadAsync(Guid sprintId, CancellationToken ct = default)
     {

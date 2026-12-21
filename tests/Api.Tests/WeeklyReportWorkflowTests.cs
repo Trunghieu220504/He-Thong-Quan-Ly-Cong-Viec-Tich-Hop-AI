@@ -5,7 +5,10 @@ using System.Text.Json;
 using Dashboard.Application.Reports;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PdfSharp.Pdf.IO;
+using RiskAI.Domain;
+using RiskAI.Infrastructure.Persistence;
 using SharedKernel;
 using static Api.Tests.WorkflowApiFactory;
 
@@ -16,9 +19,9 @@ public sealed class WeeklyReportWorkflowTests
     private const string Filters = "?start=2025-12-13&end=2025-12-19&timeZone=Asia%2FHo_Chi_Minh&asOf=2025-12-19T09%3A00%3A00%2B07%3A00";
 
     [Fact]
-    public async Task ProductionHostReportsHistoricalSourceUnavailableWithoutExportingPlaceholderData()
+    public async Task HostWithoutHistoricalSourceDoesNotExportPlaceholderData()
     {
-        await using var api = new WorkflowApiFactory();
+        await using var api = new ReportApiFactory(null);
         using var owner = api.CreateClient();
         await LoginAsync(owner, "no-report-source@example.test");
         var projectId = await CreateAsync(owner, "/api/projects", new { name = "No history adapter" });
@@ -90,7 +93,8 @@ public sealed class WeeklyReportWorkflowTests
         Assert.Equal("text/csv", csv.Content.Headers.ContentType?.MediaType);
         Assert.Equal("attachment", csv.Content.Headers.ContentDisposition?.DispositionType);
         var csvText = Encoding.UTF8.GetString(await csv.Content.ReadAsByteArrayAsync());
-        Assert.Equal(source.Tasks.Count + 1, csvText.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal(source.Tasks.Count, csvText.Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+            .Count(line => line.EndsWith(",task,,,", StringComparison.Ordinal)));
         Assert.Contains(source.Tasks[^1].Id.ToString(), csvText, StringComparison.Ordinal);
 
         using var pdf = await viewer.GetAsync($"{PathFor(projectId)}&format=pdf");
@@ -112,6 +116,89 @@ public sealed class WeeklyReportWorkflowTests
 
     private static string PathFor(Guid projectId) => $"/api/projects/{projectId}/reports/weekly{Filters}";
 
+    [Fact]
+    public async Task ProductionReportReadsRealHistoryAcrossPagesWithoutUsingLaterVersions()
+    {
+        await using var api = new WorkflowApiFactory();
+        using var owner = api.CreateClient();
+        await LoginAsync(owner, "live-weekly-report@example.test");
+        var project = await CreateAsync(owner, "/api/projects", new { name = "Live weekly report" });
+        var prefix = $"/api/projects/{project}";
+        var parent = await CreateAsync(owner, prefix + "/tasks", new { title = "Parent estimate", priority = "Low", estimatedHours = 100 });
+        var leaf = await CreateAsync(owner, prefix + "/tasks", new { title = "Historical title", priority = "Low", estimatedHours = 8, progressPercent = 25 });
+        using var hierarchy = await owner.PatchAsJsonAsync($"/api/tasks/{leaf}/parent", new { parentTaskId = parent, version = 1 });
+        hierarchy.EnsureSuccessStatusCode();
+        for (var index = 0; index < 103; index++)
+            await CreateAsync(owner, prefix + "/tasks", new { title = $"Work {index}", priority = "Low" });
+
+        var otherProject = await CreateAsync(owner, "/api/projects", new { name = "Other project" });
+        var excluded = await CreateAsync(owner, $"/api/projects/{otherProject}/tasks", new { title = "Private", priority = "Low" });
+        var sprint = await CreateAsync(owner, prefix + "/sprints", new { name = "Sprint weekly" });
+        using var attach = await owner.PostAsJsonAsync($"/api/sprints/{sprint}/tasks", new { taskId = leaf });
+        attach.EnsureSuccessStatusCode();
+        using var started = await owner.PostAsync($"/api/sprints/{sprint}/start", null);
+        started.EnsureSuccessStatusCode();
+
+        var assessedAt = DateTimeOffset.UtcNow;
+        await api.Services.GetRequiredService<TaskRiskStore>().SaveAsync(new RiskAssessment(leaf, project, 2,
+            assessedAt.AddDays(1), null, assessedAt, RiskLevel.High, "test-approved"), TimeSpan.Zero);
+        var asOf = DateTimeOffset.UtcNow;
+        using var edit = await owner.PutAsJsonAsync($"/api/tasks/{leaf}", new
+        {
+            title = "New title", priority = "Low", estimatedHours = 80, progressPercent = 99, version = 2,
+        });
+        edit.EnsureSuccessStatusCode();
+        using var delete = await owner.DeleteAsync($"/api/tasks/{leaf}");
+        delete.EnsureSuccessStatusCode();
+
+        var localDate = TimeZoneInfo.ConvertTime(asOf, TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh"));
+        var url = FormattableString.Invariant($"{prefix}/reports/weekly?start={localDate.AddDays(-1):yyyy-MM-dd}&end={localDate:yyyy-MM-dd}&timeZone=Asia%2FHo_Chi_Minh");
+        var oldUrl = url + "&asOf=" + Uri.EscapeDataString(asOf.ToString("O"));
+        var before = await ReadSnapshotAsync(owner, oldUrl);
+        Assert.Equal(105, before.Tasks.Count);
+        Assert.DoesNotContain(before.Tasks, row => row.Id == excluded);
+        var observed = Assert.Single(before.Tasks, row => row.Id == leaf);
+        Assert.Equal("Historical title", observed.Title);
+        Assert.Equal(parent, observed.ParentId);
+        Assert.Equal(8, observed.EstimatedHours);
+        Assert.Equal("high", observed.Risk);
+        Assert.Equal(104, before.Totals!.ParentTasks);
+        Assert.Equal(1, before.Totals.Subtasks);
+        Assert.Equal(1, before.Totals.HighRisk);
+        Assert.Equal(104, before.Totals.TasksWithoutRisk);
+        Assert.Equal(6, Assert.Single(before.Workload!).RemainingHours);
+        Assert.Equal(103, Assert.Single(before.Workload!).WorkItemsWithUnknownHours);
+        Assert.Equal(1, Assert.Single(before.Burndown!, day => day.SprintId == sprint).InScope);
+
+        var after = await ReadSnapshotAsync(owner, url);
+        Assert.Equal(104, after.Tasks.Count);
+        Assert.DoesNotContain(after.Tasks, row => row.Id == leaf);
+        Assert.Equal(100, Assert.Single(after.Workload!).RemainingHours);
+        using var csv = await owner.GetAsync(oldUrl + "&format=csv");
+        csv.EnsureSuccessStatusCode();
+        var csvText = await csv.Content.ReadAsStringAsync();
+        Assert.Contains("Historical title", csvText);
+        Assert.DoesNotContain("\"New title\"", csvText);
+        Assert.Contains("workload,\"Chưa giao\",\"Giờ còn lại đã biết\",\"6\"", csvText);
+        Assert.Contains("burndown,\"Sprint weekly", csvText);
+
+        var noHistory = await ReadSnapshotAsync(owner, $"{prefix}/reports/weekly?start=2024-01-01&end=2024-01-07&timeZone=UTC");
+        Assert.Empty(noHistory.Tasks);
+        Assert.Null(noHistory.Totals);
+        Assert.Null(noHistory.Burndown);
+        Assert.Null(noHistory.HistoryAvailableFromUtc);
+
+        using var archive = await owner.DeleteAsync(prefix);
+        archive.EnsureSuccessStatusCode();
+        await AssertStatusAsync(owner, url + "&format=pdf", HttpStatusCode.NotFound);
+    }
+
+    private static async Task<WeeklyReportSnapshot> ReadSnapshotAsync(HttpClient client, string url)
+    {
+        var response = await client.GetFromJsonAsync<JsonElement>(url);
+        return response.GetProperty("snapshot").Deserialize<WeeklyReportSnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    }
+
     private static async Task AssertStatusAsync(HttpClient client, string path, HttpStatusCode expected)
     {
         using var response = await client.GetAsync(path);
@@ -119,12 +206,16 @@ public sealed class WeeklyReportWorkflowTests
         Assert.Null(response.Content.Headers.ContentDisposition);
     }
 
-    private sealed class ReportApiFactory(IWeeklyReportSource source) : WorkflowApiFactory
+    private sealed class ReportApiFactory(IWeeklyReportSource? source) : WorkflowApiFactory
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
-            builder.ConfigureServices(services => services.AddSingleton(source));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IWeeklyReportSource>();
+                if (source is not null) services.AddSingleton(source);
+            });
         }
     }
 
